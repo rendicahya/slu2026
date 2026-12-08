@@ -402,6 +402,7 @@
     </div>
     <div class="acts no-print">
       <button class="btn" type="button" onclick={openCard}>Kartu rapor</button>
+      <a class="btn ghost linkbtn" href={href('replay', race.cat, runner.bib)}>Replay massal</a>
       <button class="btn ghost" type="button" onclick={copyLink}>{copied ? 'Tautan disalin' : 'Salin tautan'}</button>
     </div>
   </section>
@@ -498,12 +499,23 @@
         <h2>Peta perjalanan</h2>
         <p class="lede">
           Rute {race.cat} dengan jejak larimu. Warna tiap ruas membandingkan waktu tempuhmu dengan pelari yang tiba di
-          checkpoint sebelumnya pada jam yang sama. Tekan putar untuk mengulang perjalanan dari gun start, atau
-          <a href={href('replay', race.cat, runner.bib)}>lihat di tengah semua pelari {race.cat}</a>.
+          checkpoint sebelumnya pada jam yang sama. Tekan putar untuk mengulang perjalanan dari gun start.
         </p>
       </div>
     </header>
     <RouteMap {race} {runner} {other} {segs} {clk} />
+    <a class="crowd no-print" href={href('replay', race.cat, runner.bib)}>
+      <svg class="dots" viewBox="0 0 48 24" width="48" height="24" aria-hidden="true">
+        <circle cx="5" cy="15" r="3" /><circle cx="13" cy="8" r="3" /><circle cx="19" cy="17" r="3" />
+        <circle cx="35" cy="9" r="3" /><circle cx="42" cy="16" r="3" />
+        <circle class="me" cx="27" cy="12" r="5" />
+      </svg>
+      <span class="cbody">
+        <b>Replay bersama semua pelari {race.cat}</b>
+        <span>Lihat titikmu bergerak di tengah seluruh peserta, siapa yang menyalip dan kamu salip.</span>
+      </span>
+      <span class="cgo" aria-hidden="true">Buka replay →</span>
+    </a>
     <p class="note">
       Posisi di antara dua checkpoint adalah perkiraan: dihitung dari jam scan dengan anggapan kecepatan merata, dan
       tanjakan dihitung lebih lambat (100 m naik setara 1 km datar). Tidak ada data GPS dari jam pelari. Garis rute
@@ -932,6 +944,85 @@
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
+  }
+
+  .linkbtn {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+  }
+
+  .crowd {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 12px;
+    padding: 14px 16px;
+    border: 1px solid var(--line-2);
+    border-left: 4px solid var(--accent);
+    border-radius: 4px;
+    background: var(--surface);
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .crowd:hover {
+    border-color: var(--accent);
+  }
+
+  .crowd:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .dots {
+    flex: none;
+    fill: var(--ink-3);
+  }
+
+  .dots .me {
+    fill: var(--accent);
+    stroke: var(--ink);
+    stroke-width: 1.5;
+  }
+
+  .cbody {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .cbody span {
+    color: var(--ink-2);
+    font-size: 14px;
+  }
+
+  .cgo {
+    flex: none;
+    padding: 8px 14px;
+    border-radius: 4px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 560px) {
+    .crowd {
+      flex-wrap: wrap;
+    }
+    .dots {
+      display: none;
+    }
+    .cbody {
+      flex-basis: 100%;
+    }
+    .cgo {
+      width: 100%;
+      text-align: center;
+    }
   }
 
   .sub {
