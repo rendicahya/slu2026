@@ -263,8 +263,8 @@
             {@const prev = ranks.slice(0, i).findLast((x) => x !== null)}
             <tr class:missing={t === null}>
               <td>
-                <span class="gname">{g.name}</span>
-                <span class="faint km">{km(g.km)}</span>
+                <span class="cp">{g.name}</span>
+                <span class="cp-km">{km(g.km)}</span>
               </td>
               <td class="r">{t === null ? '–' : clk(t)}</td>
               <td class="r">{dur(t)}</td>
@@ -370,7 +370,7 @@
       </div>
     </header>
     {#if mates.length}
-      <table class="data">
+      <div class="scroll-x"><table class="data">
         <thead>
           <tr><th>BIB</th><th></th><th>Bersama dari</th><th class="r">Checkpoint</th><th class="r">Selisih terjauh</th><th></th></tr>
         </thead>
@@ -388,7 +388,7 @@
             </tr>
           {/each}
         </tbody>
-      </table>
+      </table></div>
     {:else}
       <p class="muted">Tidak ada pelari yang terus berdekatan denganmu sepanjang dua checkpoint atau lebih.</p>
     {/if}
@@ -486,15 +486,6 @@
     width: 8px;
     height: 2px;
     background: var(--ink);
-  }
-
-  .splits .gname {
-    font-weight: 500;
-  }
-
-  .splits .km {
-    font-size: 12.5px;
-    margin-left: 6px;
   }
 
   .splits tr.missing td {

@@ -2,18 +2,19 @@
   import { CATEGORIES, loadRace, type Race } from './lib/race';
   import { router, href, type Page } from './lib/router.svelte';
   import { gunLabel } from './lib/format';
+  import { theme } from './lib/theme.svelte';
   import Report from './pages/Report.svelte';
   import Predict from './pages/Predict.svelte';
   import Planner from './pages/Planner.svelte';
   import Overview from './pages/Overview.svelte';
   import About from './pages/About.svelte';
 
-  const NAV: { page: Page; label: string }[] = [
-    { page: 'rapor', label: 'Rapor pelari' },
-    { page: 'prediksi', label: 'Prediksi' },
-    { page: 'rencana', label: 'Rencana split' },
-    { page: 'lomba', label: 'Ringkasan lomba' },
-    { page: 'data', label: 'Tentang data' },
+  const NAV: { page: Page; label: string; short: string }[] = [
+    { page: 'rapor', label: 'Rapor pelari', short: 'Rapor' },
+    { page: 'prediksi', label: 'Prediksi', short: 'Prediksi' },
+    { page: 'rencana', label: 'Rencana split', short: 'Rencana' },
+    { page: 'lomba', label: 'Ringkasan lomba', short: 'Ringkasan' },
+    { page: 'data', label: 'Tentang data', short: 'Data' },
   ];
 
   const route = $derived(router.route);
@@ -53,10 +54,37 @@
         {/each}
       </div>
     </div>
+    <button
+      class="theme"
+      type="button"
+      onclick={() => theme.toggle()}
+      aria-label={theme.current === 'dark' ? 'Ganti ke tampilan terang' : 'Ganti ke tampilan gelap'}
+      title={theme.current === 'dark' ? 'Tampilan terang' : 'Tampilan gelap'}>
+      {#if theme.current === 'dark'}
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+          <circle cx="10" cy="10" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6" />
+          <path
+            d="M10 1.8v2.4M10 15.8v2.4M1.8 10h2.4M15.8 10h2.4M4.2 4.2l1.7 1.7M14.1 14.1l1.7 1.7M4.2 15.8l1.7-1.7M14.1 5.9l1.7-1.7"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round" />
+        </svg>
+      {:else}
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+          <path
+            d="M16.5 12.2A7 7 0 0 1 7.8 3.5a7 7 0 1 0 8.7 8.7Z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linejoin="round" />
+        </svg>
+      {/if}
+    </button>
   </div>
   <nav class="wrap tabs" aria-label="Halaman">
     {#each NAV as n (n.page)}
-      <a href={href(n.page, route.cat)} aria-current={route.page === n.page ? 'page' : undefined}>{n.label}</a>
+      <a href={href(n.page, route.cat)} aria-current={route.page === n.page ? 'page' : undefined}
+        ><span class="long">{n.label}</span><span class="short">{n.short}</span></a>
     {/each}
   </nav>
 </header>
@@ -171,16 +199,87 @@
     color: var(--ink-3);
   }
 
+  .cats {
+    margin-left: auto;
+  }
+
+  .theme {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--line-2);
+    border-radius: 4px;
+    background: var(--surface);
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+
+  .theme:hover {
+    color: var(--ink);
+    border-color: var(--ink-3);
+  }
+
+  .short {
+    display: none;
+  }
+
   @media (max-width: 640px) {
+    /* On phones the header scrolls away: a sticky 140px bar would eat a fifth of the screen. */
+    .top {
+      position: static;
+    }
+    .bar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px 12px;
+      padding-top: 12px;
+    }
+    .brand {
+      grid-column: 1;
+      grid-row: 1;
+    }
+    .theme {
+      grid-column: 2;
+      grid-row: 1;
+      width: 40px;
+      height: 40px;
+    }
+    .cats {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      margin-left: 0;
+    }
     .cats .label {
       display: none;
     }
+    .cats .seg {
+      display: flex;
+      width: 100%;
+    }
     .cats .seg button {
-      padding: 6px 9px;
+      flex: 1;
+      padding: 0;
+      height: 40px;
+    }
+    .tabs {
+      gap: 0;
+      justify-content: space-between;
+    }
+    .tabs a {
+      padding: 10px 0 11px;
+      font-size: 14.5px;
+    }
+    .long {
+      display: none;
+    }
+    .short {
+      display: inline;
     }
   }
 
   @media print {
+    .theme,
     .top,
     .foot,
     .meta {

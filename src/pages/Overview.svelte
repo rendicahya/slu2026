@@ -105,7 +105,7 @@
       <tbody>
         {#each race.gates as g, i (i)}
           <tr>
-            <td>{g.name} <span class="faint km">{km(g.km)}</span></td>
+            <td><span class="cp">{g.name}</span> <span class="cp-km">{km(g.km)}</span></td>
             <td class="r">{num(s.reached[i])}</td>
             <td class="bar"><div class="barcell">
               <span class="track"><i style:width="{(s.reached[i] / starters) * 100}%"></i></span>
@@ -181,11 +181,6 @@
     padding: 18px 0 24px;
   }
 
-  .km {
-    font-size: 12.5px;
-    margin-left: 4px;
-  }
-
   .attr .bar {
     width: 45%;
   }
@@ -226,5 +221,22 @@
     align-items: center;
     gap: 16px;
     margin-top: 16px;
+  }
+
+  .pager span {
+    white-space: nowrap;
+  }
+
+  @media (max-width: 640px) {
+    .barcell {
+      min-width: 150px;
+    }
+    .pager {
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .pager .btn {
+      padding: 0 12px;
+    }
   }
 </style>

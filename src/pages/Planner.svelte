@@ -116,14 +116,14 @@
           <th class="r">Rentang tengah</th>
           <th class="r">Waktu tempuh</th>
           <th class="r">Segmen</th>
-          <th class="r" title="Dari semua pelari yang tiba di checkpoint ini sekitar jam target, berapa yang finish resmi">Finish bila tiba di jam ini</th>
+          <th class="r wraphead" title="Dari semua pelari yang tiba di checkpoint ini sekitar jam target, berapa yang finish resmi">Finish bila tiba di jam ini</th>
         </tr>
       </thead>
       <tbody>
         {#each p.rows as r, k (r.gate)}
           {@const prev = k === 0 ? 0 : p.rows[k - 1].q50}
           <tr>
-            <td>{race.gates[r.gate].name} <span class="faint km">{km(race.gates[r.gate].km)}</span></td>
+            <td><span class="cp">{race.gates[r.gate].name}</span> <span class="cp-km">{km(race.gates[r.gate].km)}</span></td>
             <td class="r"><b>{clk(r.q50)}</b></td>
             <td class="r muted">{clk(r.q25)}–{clk(r.q75)}</td>
             <td class="r">{dur(r.q50, false)}</td>
@@ -278,13 +278,14 @@
 
   @media (max-width: 560px) {
     .brow {
-      grid-template-columns: 96px 1fr 70px;
+      grid-template-columns: 104px 1fr 48px;
+      gap: 10px;
     }
   }
 
-  .km {
-    font-size: 12.5px;
-    margin-left: 4px;
+  .wraphead {
+    white-space: normal;
+    min-width: 96px;
   }
 
   .chance {

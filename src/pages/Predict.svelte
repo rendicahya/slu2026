@@ -172,7 +172,7 @@
       <tbody>
         {#each p.ahead as a (a.gate)}
           <tr>
-            <td>{race.gates[a.gate].name}{a.gate === race.fin ? ' (resmi)' : ''}</td>
+            <td><span class="cp">{race.gates[a.gate].name}</span>{#if a.gate === race.fin}<span class="cp-km">resmi</span>{/if}</td>
             <td class="r">
               <span class="reach"><i style:width="{a.reached * 100}%"></i></span>
               <span class="pc">{pct(a.reached)}</span>

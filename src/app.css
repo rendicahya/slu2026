@@ -25,9 +25,9 @@
   --cond: 'IBM Plex Sans Condensed', 'IBM Plex Sans', system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
+/* Theme is chosen in index.html before first paint (saved choice, else the system setting). */
+:root[data-theme='dark'] {
+  color-scheme: dark;
     --bg: #131417;
     --surface: #1b1d21;
     --ink: #ecedef;
@@ -42,7 +42,6 @@
     --neg: #eb6263;
     --focus: #338ced;
     --hi: #2e2816;
-  }
 }
 
 *,
@@ -274,6 +273,102 @@ table.data tr:last-child td {
 
 .scroll-x {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Checkpoint name with its distance underneath or beside it */
+.cp {
+  font-weight: 500;
+}
+
+.cp-km {
+  font-size: 12.5px;
+  margin-left: 6px;
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+@media (max-width: 640px) {
+  /* 16px keeps iOS from zooming into focused fields */
+  .input,
+  .select {
+    font-size: 16px;
+    height: 44px;
+  }
+
+  .btn {
+    height: 44px;
+  }
+
+  table.data {
+    font-size: 14px;
+  }
+
+  table.data th {
+    padding: 8px 8px;
+  }
+
+  table.data td {
+    padding: 9px 8px;
+  }
+
+  table.data th:first-child,
+  table.data td:first-child {
+    padding-left: 0;
+  }
+
+  .cp-km {
+    display: block;
+    margin-left: 0;
+    font-size: 12px;
+  }
+
+  /* Wide tables scroll sideways with the first column pinned */
+  .scroll-x {
+    margin-right: -16px;
+  }
+
+  .scroll-x table.data {
+    width: max-content;
+    min-width: calc(100% - 16px);
+  }
+
+  .scroll-x table.data th:first-child,
+  .scroll-x table.data td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--bg);
+    box-shadow: inset -1px 0 0 var(--line);
+    padding-right: 10px;
+    max-width: 128px;
+    white-space: normal;
+  }
+
+  .scroll-x table.data th:last-child,
+  .scroll-x table.data td:last-child {
+    padding-right: 16px;
+  }
+
+  .grid-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .grid-stats > div {
+    padding: 12px 12px 14px;
+  }
+
+  .grid-stats .v {
+    font-size: 24px;
+  }
+
+  .section {
+    padding: 24px 0;
+  }
+
+  h1 {
+    font-size: 23px;
+  }
 }
 
 .note {
