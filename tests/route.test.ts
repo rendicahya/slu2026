@@ -1,0 +1,84 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseRace, CATEGORIES } from '../src/lib/race.ts';
+import { parseRoute, positionAt, pointAtKm, timeAtKm, type Route } from '../src/lib/route.ts';
+
+const json = (p: string) => JSON.parse(readFileSync(new URL(`../public/data/${p}`, import.meta.url), 'utf8'));
+const route = (cat: string): Route => parseRoute(json(`routes/${cat}.json`));
+
+test('every category has a route with one ordered point per gate', () => {
+  for (const cat of CATEGORIES) {
+    const race = parseRace(json(`${cat}.json`));
+    const r = route(cat);
+    assert.equal(r.gates.length, race.gates.length, cat);
+    assert.equal(r.gates[0], 0, cat);
+    assert.equal(r.gates.at(-1), r.km.length - 1, cat);
+    for (let i = 1; i < r.gates.length; i++) assert.ok(r.gates[i] > r.gates[i - 1], `${cat} gate ${i}`);
+    for (let i = 1; i < r.km.length; i++) assert.ok(r.km[i] >= r.km[i - 1], `${cat} km ${i}`);
+    // the track ends where it starts (loop course) and is near the official distance
+    assert.ok(Math.abs(r.lat[0] - r.lat.at(-1)!) < 0.003 && Math.abs(r.lon[0] - r.lon.at(-1)!) < 0.003, cat);
+    // (the "7K" course itself measures 7.8 km)
+    assert.ok(Math.abs(r.km.at(-1)! / race.distance - 1) < 0.12, `${cat} ${r.km.at(-1)} vs ${race.distance}`);
+  }
+});
+
+test('the 50K summit checkpoint is the highest point and sits on Lawu', () => {
+  const r = route('50K');
+  const race = parseRace(json('50K.json'));
+  const top = r.gates[race.gates.findIndex((g) => g.name === 'Puncak Lawu')];
+  assert.equal(r.ele[top], Math.max(...r.ele));
+  assert.ok(r.ele[top] > 3200);
+});
+
+test('a runner is at each scanned gate at its scan time and moves forward in between', () => {
+  const race = parseRace(json('50K.json'));
+  const r = route('50K');
+  const runner = race.byBib.get('5001')!;
+  runner.t.forEach((t, g) => {
+    if (t === null) return;
+    const p = positionAt(r, runner, t, true);
+    assert.ok(Math.abs(p.km - r.km[r.gates[g]]) < 1e-6, `gate ${g}`);
+  });
+  let prev = -1;
+  for (let t = 0; t <= (runner.t[race.fin] as number); t += 300) {
+    const p = positionAt(r, runner, t, true);
+    assert.ok(p.km >= prev - 1e-9);
+    prev = p.km;
+  }
+  assert.equal(positionAt(r, runner, 1e9, true).phase, 'finished');
+  assert.equal(positionAt(r, runner, -100, true).phase, 'before');
+});
+
+test('climbs are slower than flats at the same effort pace', () => {
+  // 0-5 km flat, then 5-10 km climbing 1000 m: effort 5 + (5 + 10) = 20 "km"
+  const r = parseRoute({
+    cat: '7K',
+    source: 'test',
+    lat: [0, 0, 0],
+    lon: [0, 0.045, 0.09],
+    ele: [1000, 1000, 2000],
+    km: [0, 5, 10],
+    gates: [0, 2],
+  });
+  const runner = { bib: '1', name: 'x', key: 'x', sex: 'm' as const, status: 'F' as const, t: [0, 4000] };
+  // the flat quarter of the effort takes a quarter of the time
+  assert.ok(Math.abs(positionAt(r, runner, 1000, true).km - 5) < 1e-9);
+  // half the time is only a third of the way up the climb
+  assert.ok(Math.abs(positionAt(r, runner, 2000, true).km - 6.666666) < 1e-3);
+});
+
+test('non-finishers stop at their last scan; timeAtKm inverts positionAt', () => {
+  const race = parseRace(json('50K.json'));
+  const r = route('50K');
+  const dnf = race.runners.find((x) => x.status === 'D' && x.t.filter((t) => t !== null).length >= 3)!;
+  const last = dnf.t.findLastIndex((t) => t !== null);
+  const p = positionAt(r, dnf, 1e9, false);
+  assert.equal(p.phase, 'stopped');
+  assert.equal(p.gate, last);
+  const runner = race.byBib.get('5001')!;
+  const t = 3 * 3600;
+  const km = positionAt(r, runner, t, true).km;
+  assert.ok(Math.abs(timeAtKm(r, runner, km)! - t) < 5);
+  assert.ok(Math.abs(pointAtKm(r, km).km - km) < 1e-9);
+});

@@ -28,6 +28,11 @@
       Nama peserta ditampilkan dengan izin penyelenggara, dirapikan hanya dari segi spasi dan huruf besar-kecil.
       Selain nama, yang dipakai hanya nomor BIB, jenis kelamin, status, dan jam lewat checkpoint.
     </p>
+    <p>
+      Garis rute di peta berasal dari GPX resmi SLU 2025 (15K: SLU 2023). Untuk 50K, 80K, dan 120K, ruas pendakian
+      disesuaikan dengan rute 2026 lewat Cemoro Sewu, memakai jalur Cemoro Sewu dari GPX 120K 2025. Peta dasar dari
+      OpenTopoMap dan OpenStreetMap, dimuat hanya saat peta dibuka.
+    </p>
   </section>
 
   <section class="section">
@@ -79,6 +84,12 @@
         peserta berstatus lewat COT.
       </li>
       <li>Sebagian label KM tidak tercantum atau tampak tidak akurat, jadi analisis memakai waktu, bukan pace per km.</li>
+      <li>
+        <b>Posisi di peta adalah perkiraan.</b> Tidak ada data GPS pelari; di antara dua checkpoint posisi dihitung
+        dari jam scan dengan kecepatan merata, dengan tanjakan dihitung lebih lambat (100 m naik setara 1 km datar).
+        Checkpoint diletakkan menurut lokasinya di jalur, bukan label KM-nya. Garis rute 2025 bisa sedikit berbeda dari
+        rute 2026: di 80K dan 120K putaran awal mengikuti rute 2025 lewat Beruk, dan ruas Pos 5 → puncak digambar lurus.
+      </li>
       <li>Tahun depan rute, cuaca, dan COT bisa berbeda. Anggap hasil prediksi dan rencana sebagai patokan, bukan janji.</li>
       <li>Kategori dengan sedikit peserta (120K, dan wanita di 80K/120K) memberi angka yang lebih kasar.</li>
     </ul>

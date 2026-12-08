@@ -16,6 +16,7 @@
   } from '../lib/stats';
   import RankChart from '../components/RankChart.svelte';
   import Histogram from '../components/Histogram.svelte';
+  import RouteMap from '../components/RouteMap.svelte';
 
   let { race, bib }: { race: Race; bib: string | null } = $props();
 
@@ -321,6 +322,25 @@
       {/each}
     </ul>
   {/if}
+
+  <section class="section">
+    <header>
+      <div>
+        <h2>Peta perjalanan</h2>
+        <p class="lede">
+          Rute {race.cat} dengan jejak larimu. Warna tiap ruas membandingkan waktu tempuhmu dengan pelari yang tiba di
+          checkpoint sebelumnya pada jam yang sama. Tekan putar untuk mengulang perjalanan dari pistol start.
+        </p>
+      </div>
+    </header>
+    <RouteMap {race} {runner} {other} {segs} {clk} />
+    <p class="note">
+      Posisi di antara dua checkpoint adalah perkiraan: dihitung dari jam scan dengan anggapan kecepatan merata, dan
+      tanjakan dihitung lebih lambat (100 m naik setara 1 km datar). Tidak ada data GPS dari jam pelari. Garis rute
+      diambil dari GPX resmi SLU 2025 (15K: SLU 2023), disesuaikan dengan rute 2026 lewat Cemoro Sewu; ruas Pos 5 →
+      puncak digambar lurus. Bandingkan dengan pelari lain lewat kolom “Bandingkan BIB” di bagian Posisi.
+    </p>
+  </section>
 
   <section class="section">
     <header>

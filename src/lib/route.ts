@@ -1,0 +1,155 @@
+// Route geometry (built by scripts/build_routes.py) and a runner's estimated position on it.
+import type { Category, Runner } from './race';
+
+export interface Route {
+  cat: Category;
+  source: string;
+  lat: number[];
+  lon: number[];
+  ele: number[];
+  /** Distance along the track, km. */
+  km: number[];
+  /** Point index of each gate, in gate order. */
+  gates: number[];
+  /** Effort-distance along the track: km plus 1 km per 100 m of climbing. */
+  effort: number[];
+}
+
+interface RawRoute {
+  cat: string;
+  source: string;
+  lat: number[];
+  lon: number[];
+  ele: number[];
+  km: number[];
+  gates: number[];
+}
+
+/** Metres of climbing that cost as much time as one flat kilometre (Naismith-style). */
+export const CLIMB_PER_KM = 100;
+
+export function parseRoute(raw: RawRoute): Route {
+  const effort = [0];
+  for (let i = 1; i < raw.km.length; i++) {
+    const up = Math.max(0, raw.ele[i] - raw.ele[i - 1]);
+    effort.push(effort[i - 1] + (raw.km[i] - raw.km[i - 1]) + up / CLIMB_PER_KM);
+  }
+  return { ...(raw as Omit<Route, 'effort'>), cat: raw.cat as Category, effort };
+}
+
+const cache = new Map<string, Promise<Route>>();
+
+export function loadRoute(cat: Category): Promise<Route> {
+  let p = cache.get(cat);
+  if (!p) {
+    p = fetch(`${import.meta.env.BASE_URL}data/routes/${cat}.json`)
+      .then((r) => {
+        if (!r.ok) throw new Error(`Gagal memuat rute ${cat} (${r.status})`);
+        return r.json();
+      })
+      .then(parseRoute);
+    p.catch(() => cache.delete(cat));
+    cache.set(cat, p);
+  }
+  return p;
+}
+
+/** Index i with xs[i] <= x < xs[i + 1] (clamped), for ascending xs. */
+function bracket(xs: number[], x: number): number {
+  let lo = 0;
+  let hi = xs.length - 1;
+  if (x <= xs[0]) return 0;
+  if (x >= xs[hi]) return hi - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (xs[mid] <= x) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
+export interface Point {
+  lat: number;
+  lon: number;
+  ele: number;
+  km: number;
+  /** Fractional point index (i + f): where on the polyline this point lies. */
+  at: number;
+}
+
+function pointOn(route: Route, xs: number[], x: number): Point {
+  const i = bracket(xs, x);
+  const span = xs[i + 1] - xs[i];
+  const f = span > 0 ? Math.min(1, Math.max(0, (x - xs[i]) / span)) : 0;
+  const mix = (a: number[]) => a[i] + (a[i + 1] - a[i]) * f;
+  return { lat: mix(route.lat), lon: mix(route.lon), ele: mix(route.ele), km: mix(route.km), at: i + f };
+}
+
+/** The point at a distance along the track (km). */
+export function pointAtKm(route: Route, km: number): Point {
+  return pointOn(route, route.km, km);
+}
+
+/** Scanned gates in order; a missing start scan is taken as crossing the line with the gun. */
+function scans(r: Runner): { gate: number; t: number }[] {
+  const known: { gate: number; t: number }[] = [];
+  r.t.forEach((x, i) => {
+    if (x !== null) known.push({ gate: i, t: x });
+  });
+  if (!known.length || known[0].gate !== 0) known.unshift({ gate: 0, t: Math.min(0, known[0]?.t ?? 0) });
+  return known;
+}
+
+export type Phase = 'before' | 'moving' | 'stopped' | 'finished';
+
+export interface Position extends Point {
+  phase: Phase;
+  /** Last gate reached (scanned or passed by interpolation), -1 before the start. */
+  gate: number;
+  /** Next gate with a scan, or null after the last scan. */
+  next: number | null;
+}
+
+/**
+ * A runner's estimated position at time t (seconds since the gun). Between two scanned
+ * gates the runner moves at a steady effort pace: climbs take longer than flats. Without a
+ * start scan the runner is assumed to cross the line with the gun. After the last scan the
+ * runner stays there (finished, or stopped for a non-finisher).
+ */
+export function positionAt(route: Route, r: Runner, t: number, finished: boolean): Position {
+  const known = scans(r);
+  const at = (gate: number) => route.effort[route.gates[gate]];
+
+  if (t <= known[0].t) {
+    return { ...pointOn(route, route.effort, at(0)), phase: 'before', gate: -1, next: known[0].gate };
+  }
+  const last = known[known.length - 1];
+  if (t >= last.t) {
+    const phase: Phase = finished && last.gate === r.t.length - 1 ? 'finished' : 'stopped';
+    return { ...pointOn(route, route.effort, at(last.gate)), phase, gate: last.gate, next: null };
+  }
+  let k = 0;
+  while (known[k + 1].t <= t) k++;
+  const a = known[k];
+  const b = known[k + 1];
+  const f = (t - a.t) / (b.t - a.t);
+  const p = pointOn(route, route.effort, at(a.gate) + f * (at(b.gate) - at(a.gate)));
+  // Gates between a and b that were not scanned count as passed once the point is beyond them.
+  let gate = a.gate;
+  for (let g = a.gate + 1; g < b.gate; g++) if (route.gates[g] <= p.at) gate = g;
+  return { ...p, phase: 'moving', gate, next: b.gate };
+}
+
+/** Time (seconds since the gun) when the runner was estimated to be at a given km, or null. */
+export function timeAtKm(route: Route, r: Runner, km: number): number | null {
+  const target = pointOn(route, route.km, km);
+  const i = Math.floor(target.at);
+  const eff = route.effort[i] + (route.effort[Math.min(i + 1, route.effort.length - 1)] - route.effort[i]) * (target.at - i);
+  const known = scans(r);
+  for (let k = 0; k + 1 < known.length; k++) {
+    const ea = route.effort[route.gates[known[k].gate]];
+    const eb = route.effort[route.gates[known[k + 1].gate]];
+    if (eff >= ea && eff <= eb) return known[k].t + ((eff - ea) / (eb - ea || 1)) * (known[k + 1].t - known[k].t);
+  }
+  return null;
+}

@@ -8,7 +8,9 @@ Proyek independen, tidak berafiliasi dengan penyelenggara.
 ## Fitur
 
 - **Rapor pelari** — cari BIB: split, posisi di tiap checkpoint, perbandingan tiap segmen dengan
-  pelari yang tiba di jam yang sama, teman seperjalanan, bandingkan dua BIB.
+  pelari yang tiba di jam yang sama, teman seperjalanan, bandingkan dua BIB. Peta perjalanan:
+  rute di peta topografi dengan ruas diwarnai menurut performa, putar ulang posisi pelari dari
+  pistol start, dan profil elevasi.
 - **Prediksi** — pilih checkpoint dan jam tiba: peluang finish resmi, perkiraan jam finish, jam
   tiba di checkpoint berikutnya.
 - **Rencana split** — pilih target finish: jam target per checkpoint (bisa dicetak sebagai pace band).
@@ -34,6 +36,14 @@ python -I scripts/build_data.py --fetch   # unduh halaman yang belum ada ke .cac
 ```
 
 Aturan pembersihan dan perkiraan COT dijelaskan di awal skrip dan di halaman *Tentang data*.
+
+`public/data/routes/<KAT>.json` (garis rute, elevasi, dan letak checkpoint di jalur) dibuat oleh
+`scripts/build_routes.py` dari GPX di `routes/` (rute resmi SLU 2025; 15K: SLU 2023). Cara menyusun rute
+2026 dari GPX tersebut dijelaskan di awal skrip.
+
+```sh
+python -I scripts/build_routes.py
+```
 
 ## Deploy
 
