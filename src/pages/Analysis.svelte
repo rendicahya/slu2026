@@ -15,8 +15,24 @@
     type PaceType,
   } from '../lib/insights';
   import Histogram from '../components/Histogram.svelte';
+  import DensityMap from '../components/DensityMap.svelte';
+  import { loadRoute, type Route } from '../lib/route';
 
   let { race }: { race: Race } = $props();
+
+  // --- Crowding: needs the course
+  let route = $state.raw<Route | null>(null);
+  let routeFailed = $state(false);
+  $effect(() => {
+    const cat = race.cat;
+    route = null;
+    routeFailed = false;
+    loadRoute(cat)
+      .then((r) => {
+        if (race.cat === cat) route = r;
+      })
+      .catch(() => (routeFailed = true));
+  });
 
   // --- Segment leaders
   const boards = $derived(segmentBoards(race));
@@ -85,14 +101,14 @@
 <section class="intro">
   <h1>Analisis {race.cat}</h1>
   <p class="lede">
-    Siapa tercepat di tiap segmen, cara pelari membagi tenaga, dan di mana serta kenapa pelari berhenti. Semua angka
+    Siapa tercepat di tiap segmen, cara pelari membagi tenaga, di mana lintasan paling padat, dan di mana serta kenapa pelari berhenti. Semua angka
     dihitung dari catatan waktu checkpoint {race.cat}.
   </p>
 </section>
 
 <!-- Buttons, not #anchors: the hash belongs to the router. -->
 <nav class="toc no-print" aria-label="Isi halaman">
-  {#each [['raja-segmen', 'Raja segmen'], ['pacing', 'Profil pacing'], ['dnf', 'DNF dan cut-off']] as [id, label] (id)}
+  {#each [['raja-segmen', 'Raja segmen'], ['pacing', 'Profil pacing'], ['macet', 'Titik macet'], ['dnf', 'DNF dan cut-off']] as [id, label] (id)}
     <button type="button" class="linkish" onclick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })}>{label}</button>
   {/each}
 </nav>
@@ -270,6 +286,33 @@
       {/if}
     </figcaption>
   </figure>
+</section>
+
+<!-- ------------------------------------------------------------------ -->
+<section class="section" id="macet">
+  <header>
+    <div>
+      <h2>Titik macet</h2>
+      <p class="lede">
+        Di mana dan jam berapa pelari paling menumpuk. Tiap kotak menghitung pelari yang diperkirakan berada di
+        potongan rute itu pada jam itu; makin gelap, makin padat. Angka bulat menandai titik terpadat di luar
+        2 km pertama.
+      </p>
+    </div>
+  </header>
+  {#if route && route.cat === race.cat}
+    <DensityMap {race} {route} />
+    <p class="note">
+      Posisi pelari di antara dua checkpoint adalah perkiraan dari jam scan dengan kecepatan merata (tanjakan dihitung
+      lebih lambat), sama dengan replay. Jadi peta ini menunjukkan di mana pelari berkumpul, bukan antrean yang
+      benar-benar terekam: kepadatan di dalam satu ruas tersebar rata. Kerumunan di 2 km pertama selepas gun start
+      tidak dihitung sebagai titik macet karena selalu terjadi.
+    </p>
+  {:else if routeFailed}
+    <p class="muted">Data rute {race.cat} gagal dimuat.</p>
+  {:else}
+    <p class="muted">Memuat rute…</p>
+  {/if}
 </section>
 
 <!-- ------------------------------------------------------------------ -->

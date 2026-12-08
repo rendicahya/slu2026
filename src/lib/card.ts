@@ -174,8 +174,11 @@ function rankCaption(d: CardData): string {
   return `Posisi ${n(a.r)} di ${d.gates[a.i]}  →  ${n(b.r)} di ${d.gates[b.i]}`;
 }
 
-export async function drawCard(d: CardData): Promise<HTMLCanvasElement> {
+export type CardFormat = 'story' | 'square';
+
+export async function drawCard(d: CardData, format: CardFormat = 'story'): Promise<HTMLCanvasElement> {
   await fonts();
+  if (format === 'square') return drawSquare(d);
   const cv = document.createElement('canvas');
   cv.width = W;
   cv.height = H;
@@ -303,6 +306,119 @@ export async function drawCard(d: CardData): Promise<HTMLCanvasElement> {
   ctx.font = `400 23px ${SANS}`;
   ctx.fillStyle = C.ink3;
   ctx.fillText('Dihitung dari data live timing publik. Bukan hasil resmi penyelenggara.', PAD, H - 44);
+  return cv;
+}
+
+/** The feed version, 1080×1080: the same content, without the position chart. */
+function drawSquare(d: CardData): HTMLCanvasElement {
+  const S = 1080;
+  const P = 72;
+  const cv = document.createElement('canvas');
+  cv.width = S;
+  cv.height = S;
+  const ctx = cv.getContext('2d') as CanvasRenderingContext2D;
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(0, 0, S, S);
+
+  // Masthead, with the category tag on the right
+  mark(ctx, P, 46, 54);
+  ctx.font = `700 46px ${DISPLAY}`;
+  ctx.fillStyle = C.ink;
+  ctx.fillText('LAWU SPLITS', P + 72, 90);
+  const bw = ctx.measureText('LAWU SPLITS').width;
+  ctx.font = `600 28px ${DISPLAY}`;
+  ctx.fillStyle = C.y;
+  ctx.letterSpacing = '2px';
+  ctx.fillText('SLU 2026', P + 72 + bw + 14, 90);
+  ctx.letterSpacing = '0px';
+  ctx.font = `700 50px ${DISPLAY}`;
+  const cw = ctx.measureText(d.cat).width + 36;
+  ctx.fillStyle = C.y;
+  ctx.fillRect(S - P - cw, 40, cw, 64);
+  ctx.fillStyle = C.onY;
+  ctx.fillText(d.cat, S - P - cw + 18, 91);
+  ctx.fillStyle = C.y;
+  ctx.fillRect(0, 140, S, 6);
+
+  // Name and meta
+  let y = 186;
+  label(ctx, 'Rapor pelari', P, y + 8);
+  const nm = fit(ctx, d.name.toUpperCase(), (px) => `700 ${px}px ${DISPLAY}`, S - P * 2, 104, 60, 2);
+  ctx.font = `700 ${nm.px}px ${DISPLAY}`;
+  ctx.fillStyle = C.ink;
+  y += 14;
+  for (const line of nm.lines) {
+    y += nm.px * 0.92;
+    ctx.fillText(line, P, y);
+  }
+  y += 44;
+  ctx.font = `500 28px ${SANS}`;
+  ctx.fillStyle = C.ink2;
+  ctx.fillText(d.meta, P, y);
+
+  // Hero value with its label and the line under it
+  y += 74;
+  label(ctx, d.heroLabel, P, y, C.y);
+  const hero = fit(ctx, d.hero, (px) => `700 ${px}px ${DISPLAY}`, S - P * 2, 150, 80, 1);
+  y += hero.px * 0.86;
+  ctx.font = `700 ${hero.px}px ${DISPLAY}`;
+  ctx.fillStyle = C.y;
+  ctx.fillText(hero.lines[0], P - 3, y);
+  y += 46;
+  ctx.fillStyle = C.ink2;
+  ctx.fillText(fit(ctx, d.heroSub, (px) => `400 ${px}px ${SANS}`, S - P * 2, 27, 22, 1).lines[0], P, y);
+
+  // Stat row
+  y += 36;
+  const stats = d.stats.slice(0, 3);
+  if (stats.length) {
+    const colW = (S - P * 2) / stats.length;
+    ctx.fillStyle = C.panel;
+    ctx.fillRect(P, y, S - P * 2, 146);
+    stats.forEach((s, i) => {
+      const x = P + i * colW;
+      if (i) {
+        ctx.fillStyle = C.line;
+        ctx.fillRect(x, y + 22, 2, 102);
+      }
+      label(ctx, s.label, x + 24, y + 42);
+      ctx.fillStyle = C.ink;
+      ctx.fillText(fit(ctx, s.value, (px) => `700 ${px}px ${DISPLAY}`, colW - 40, 54, 34, 1).lines[0], x + 24, y + 98);
+      if (s.sub) {
+        ctx.fillStyle = C.ink2;
+        ctx.fillText(fit(ctx, s.sub, (px) => `400 ${px}px ${SANS}`, colW - 40, 21, 17, 1).lines[0], x + 24, y + 128);
+      }
+    });
+    y += 146;
+  }
+
+  // As many facts as fit above the footer
+  const LINE = 36;
+  const bottom = S - 124;
+  y += 56;
+  for (const f of d.facts.slice(0, 2)) {
+    const t = fit(ctx, f, (px) => `400 ${px}px ${SANS}`, S - P * 2 - 30, 27, 23, 2);
+    if (y + (t.lines.length - 1) * LINE > bottom) break;
+    ctx.fillStyle = C.y;
+    ctx.fillRect(P, y - 19, 14, 5);
+    ctx.font = `400 ${t.px}px ${SANS}`;
+    ctx.fillStyle = C.ink;
+    t.lines.forEach((l, i) => ctx.fillText(l, P + 30, y + i * LINE));
+    y += t.lines.length * LINE + 18;
+  }
+
+  // Footer
+  ctx.fillStyle = C.y;
+  ctx.fillRect(0, S - 96, S, 5);
+  ctx.font = `600 26px ${SANS}`;
+  ctx.fillStyle = C.ink;
+  ctx.fillText(d.url, P, S - 46);
+  ctx.font = `400 19px ${SANS}`;
+  ctx.fillStyle = C.ink3;
+  ctx.textAlign = 'right';
+  ctx.fillText('Data live timing publik, bukan hasil resmi.', S - P, S - 46);
+  ctx.textAlign = 'left';
   return cv;
 }
 

@@ -2,7 +2,7 @@
   import { onDestroy, untrack } from 'svelte';
   import type * as Leaflet from 'leaflet';
   import { findRunners, type Race, type Runner, type Sex } from '../lib/race';
-  import { router, href } from '../lib/router.svelte';
+  import { router, href, bibList } from '../lib/router.svelte';
   import {
     loadRoute,
     trackOf,
@@ -45,8 +45,15 @@
   const multi = $derived(multiDay(race.gun, tEnd));
   const clk = (s: number | null) => clock(race.gun, s, multi);
 
-  const selected = $derived(bib ? (race.byBib.get(bib) ?? null) : null);
+  // One highlighted runner, or a group (comma-separated BIBs) whose first member leads.
+  const bibs = $derived(bibList(bib));
+  const group = $derived(bibs.map((b) => race.byBib.get(b)).filter((r): r is Runner => !!r).slice(0, 8));
+  const missing = $derived(bibs.filter((b) => !race.byBib.has(b)));
+  const isGroup = $derived(group.length > 1);
+  const selected = $derived(group[0] ?? null);
   const selIdx = $derived(selected ? race.runners.indexOf(selected) : -1);
+  const groupIdx = $derived(group.map((r) => race.runners.indexOf(r)));
+  const inGroup = $derived(new Set(group));
 
   function select(r: Runner | null) {
     router.go('replay', race.cat, r?.bib ?? null, true);
@@ -126,7 +133,7 @@
   let active = $state(0);
 
   $effect(() => {
-    query = selected?.name ?? '';
+    query = isGroup ? '' : (selected?.name ?? '');
   });
 
   const suggestions = $derived(query.trim() && query !== selected?.name ? findRunners(race, query, 8) : []);
@@ -206,7 +213,8 @@
       m.on('mouseout', () => pointer(-1e9, -1e9));
       m.on('click', (e: Leaflet.LeafletMouseEvent) => {
         const i = nearest(e.containerPoint.x, e.containerPoint.y);
-        if (i >= 0) select(race.runners[i]);
+        // A click does not break up a group; the search box replaces it on purpose.
+        if (i >= 0 && !isGroup) select(race.runners[i]);
       });
     }
     courseLayer?.remove();
@@ -283,6 +291,7 @@
       surface: v('--surface'),
       area: v('--field-2'),
       accent: v('--accent'),
+      g: [1, 2, 3, 4, 5, 6, 7, 8].map((k) => v(`--g${k}`)),
       onAccent: v('--on-accent'),
       sans: v('--sans'),
     };
@@ -347,7 +356,14 @@
     }
   }
 
-  function marker(ctx: CanvasRenderingContext2D, c: ReturnType<typeof colors>, x: number, y: number, label: string | null) {
+  function marker(
+    ctx: CanvasRenderingContext2D,
+    c: ReturnType<typeof colors>,
+    x: number,
+    y: number,
+    label: string | null,
+    fill = c.accent,
+  ) {
     ctx.globalAlpha = 1;
     ctx.beginPath();
     ctx.arc(x, y, 10, 0, Math.PI * 2);
@@ -355,7 +371,7 @@
     ctx.fill();
     ctx.beginPath();
     ctx.arc(x, y, 7.5, 0, Math.PI * 2);
-    ctx.fillStyle = c.accent;
+    ctx.fillStyle = fill;
     ctx.fill();
     ctx.lineWidth = 2;
     ctx.strokeStyle = c.onAccent;
@@ -390,7 +406,7 @@
       ys[i] = q.y + jy;
     }
     dots(ctx, c, (i) => [xs[i], ys[i]], 4);
-    if (hoverI >= 0 && hoverI < n && hoverI !== selIdx) {
+    if (hoverI >= 0 && hoverI < n && hoverI !== selIdx && !groupIdx.includes(hoverI)) {
       ctx.globalAlpha = 1;
       ctx.beginPath();
       ctx.arc(xs[hoverI], ys[hoverI], 7, 0, Math.PI * 2);
@@ -398,13 +414,20 @@
       ctx.strokeStyle = c.ink;
       ctx.stroke();
     }
-    if (selIdx >= 0 && selIdx < n) marker(ctx, c, xs[selIdx], ys[selIdx], race.runners[selIdx].name);
+    if (isGroup) {
+      // Back to front, so the first member ends up on top.
+      for (let k = groupIdx.length - 1; k >= 0; k--) {
+        const i = groupIdx[k];
+        if (i >= 0 && i < n) marker(ctx, c, xs[i], ys[i], shortName(race.runners[i].name), c.g[k]);
+      }
+    } else if (selIdx >= 0 && selIdx < n) marker(ctx, c, xs[selIdx], ys[selIdx], race.runners[selIdx].name);
     tip = hoverI >= 0 && hoverI < n ? { i: hoverI, x: xs[hoverI], y: ys[hoverI] } : null;
   }
 
   $effect(() => {
     void theme.current;
     void selIdx;
+    void groupIdx;
     const m = map;
     const P = pts;
     if (m && follow && selIdx >= 0 && P[selIdx]) m.panTo([P[selIdx].lat, P[selIdx].lon], { animate: false });
@@ -433,6 +456,12 @@
       where: `KM ${num(pts[tip.i]?.km ?? 0, 1)} · ${where(tr, states[tip.i])}`,
     };
   });
+
+  /** "Budi S." for map labels, where a whole group's names must fit. */
+  function shortName(name: string): string {
+    const w = name.split(' ').filter(Boolean);
+    return w.length > 1 ? `${w[0]} ${w[1][0]}.` : name;
+  }
 
   // ---- elevation profile with the field on it ---------------------------------------
   let pw = $state(640);
@@ -508,7 +537,12 @@
     // Runners sit on the line, stacked a little upward so a bunch shows its size.
     const at = (i: number): [number, number] => [px(P[i].km), py(P[i].ele) - 4 - ((i * 7) % 6) * 2.2];
     dots(ctx, c, at, 3);
-    if (selIdx >= 0 && P[selIdx]) {
+    if (isGroup) {
+      for (let k = groupIdx.length - 1; k >= 0; k--) {
+        const i = groupIdx[k];
+        if (P[i]) marker(ctx, c, ...at(i), null, c.g[k]);
+      }
+    } else if (selIdx >= 0 && P[selIdx]) {
       const [x, y] = at(selIdx);
       ctx.strokeStyle = c.ink;
       ctx.lineWidth = 1;
@@ -525,6 +559,7 @@
     void pw;
     void pts;
     void selIdx;
+    void groupIdx;
     drawProfile();
   });
 </script>
@@ -580,8 +615,8 @@
   </form>
 </section>
 
-{#if bib && !selected}
-  <p class="note miss">BIB {bib} tidak ada di daftar pelari {race.cat}.</p>
+{#if missing.length}
+  <p class="note miss">BIB {missing.join(', ')} tidak ada di daftar pelari {race.cat}.</p>
 {/if}
 {#if failed}
   <p class="note miss">{failed}</p>
@@ -651,7 +686,29 @@
     </div>
   </div>
 
-  {#if selected && selState}
+  {#if isGroup}
+    <div class="selcard grp">
+      <div class="who">
+        <span class="label">Grup · {group.length} pelari</span>
+        <ul class="glist">
+          {#each group as r, k (r.bib)}
+            {@const i = groupIdx[k]}
+            {@const rk = board.findIndex((s) => s.track.runner === r)}
+            <li>
+              <span class="gname"><i class="dot" style:background="var(--g{k + 1})"></i>{r.name}</span>
+              <span class="gpos num">{rk >= 0 ? `posisi ${num(rk + 1)}` : '–'} · KM {num(pts[i]?.km ?? 0, 1)}</span>
+              <span class="gwhere">{tracks[i] && states[i] ? where(tracks[i], states[i]) : ''}</span>
+            </li>
+          {/each}
+        </ul>
+      </div>
+      <div class="acts no-print">
+        <label class="follow"><input type="checkbox" bind:checked={follow} /> Ikuti {shortName(group[0].name)}</label>
+        <a href={href('grup', race.cat, bib)}>Halaman grup</a>
+        <button class="btn ghost" type="button" onclick={copyLink}>{copied ? 'Tautan disalin' : 'Salin tautan'}</button>
+      </div>
+    </div>
+  {:else if selected && selState}
     {@const tr = tracks[selIdx]}
     <div class="selcard">
       <div class="who">
@@ -675,7 +732,7 @@
     <span class="key"><i class="dot" style:background="var(--s2)"></i>Wanita</span>
     <span class="key"><i class="dot faded"></i>sudah finish</span>
     <span class="key"><i class="dot hollow"></i>berhenti</span>
-    <span class="key"><i class="dot sel"></i>pelari disorot</span>
+    <span class="key"><i class="dot sel"></i>{isGroup ? "anggota grup (warna per pelari)" : "pelari disorot"}</span>
   </div>
 
   <figure class="profile" bind:clientWidth={pw}>
@@ -701,7 +758,7 @@
   </header>
   {#snippet row(rank: number, s: Standing)}
     {@const r = s.track.runner}
-    <tr class:me={r === selected}>
+    <tr class:me={inGroup.has(r)}>
       <td class="r num">{num(rank)}</td>
       <td>
         <i class="dot" style:background="var(--s{r.sex === 'm' ? 1 : 2})"></i><span class="sr-only">{SEX_LABEL[r.sex]}</span>
@@ -891,6 +948,62 @@
     min-width: 0;
   }
 
+  .grp {
+    align-items: flex-start;
+  }
+
+  .grp .who {
+    flex: 1 1 420px;
+  }
+
+  .glist {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0;
+    font-size: 14px;
+  }
+
+  .glist li {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1.4fr);
+    gap: 2px 16px;
+    align-items: baseline;
+    padding: 6px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .glist li:first-child {
+    border-top: 0;
+  }
+
+  .gname {
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  .gname .dot {
+    margin-right: 8px;
+  }
+
+  .gpos {
+    white-space: nowrap;
+  }
+
+  .gwhere {
+    color: var(--ink-2);
+  }
+
+  @media (max-width: 640px) {
+    .glist li {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .gwhere {
+      grid-column: 1 / -1;
+      padding-left: 17px;
+      font-size: 13px;
+    }
+  }
+
   .sname-big {
     font: 700 28px/1.05 var(--display);
     text-transform: uppercase;
@@ -1032,7 +1145,63 @@
       flex-basis: 100%;
       order: 3;
     }
-    .sname-big {
+    .grp {
+    align-items: flex-start;
+  }
+
+  .grp .who {
+    flex: 1 1 420px;
+  }
+
+  .glist {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0;
+    font-size: 14px;
+  }
+
+  .glist li {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1.4fr);
+    gap: 2px 16px;
+    align-items: baseline;
+    padding: 6px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .glist li:first-child {
+    border-top: 0;
+  }
+
+  .gname {
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  .gname .dot {
+    margin-right: 8px;
+  }
+
+  .gpos {
+    white-space: nowrap;
+  }
+
+  .gwhere {
+    color: var(--ink-2);
+  }
+
+  @media (max-width: 640px) {
+    .glist li {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .gwhere {
+      grid-column: 1 / -1;
+      padding-left: 17px;
+      font-size: 13px;
+    }
+  }
+
+  .sname-big {
       font-size: 24px;
     }
   }

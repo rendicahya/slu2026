@@ -20,6 +20,15 @@
   --s1: #257de0;
   --s2: #f47230;
   --neg: #ec4647;
+  /* Group members, in fixed order (validated categorical palette) */
+  --g1: #257de0;
+  --g2: #f47230;
+  --g3: #00b894;
+  --g4: #f2a600;
+  --g5: #ee7fac;
+  --g6: #008a17;
+  --g7: #6a4ce2;
+  --g8: #ec4647;
   /* Brand yellow, as on the race posters. Text never sits in it on a light surface:
      yellow carries fills, with --on-accent text; --accent-ink is the readable variant. */
   --accent: #f5cd47;
@@ -55,6 +64,14 @@
   --s1: #338ced;
   --s2: #e76624;
   --neg: #eb6263;
+  --g1: #338ced;
+  --g2: #e76624;
+  --g3: #00a888;
+  --g4: #d28e05;
+  --g5: #e24d8b;
+  --g6: #0aac23;
+  --g7: #9887ef;
+  --g8: #eb6263;
   --accent: #f5cd47;
   --accent-strong: #f5cd47;
   --accent-ink: #f5cd47;

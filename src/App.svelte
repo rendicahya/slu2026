@@ -5,6 +5,7 @@
   import { theme } from './lib/theme.svelte';
   import Report from './pages/Report.svelte';
   import Replay from './pages/Replay.svelte';
+  import Group from './pages/Group.svelte';
   import Predict from './pages/Predict.svelte';
   import Planner from './pages/Planner.svelte';
   import Overview from './pages/Overview.svelte';
@@ -14,6 +15,7 @@
   const NAV: { page: Page; label: string; short: string }[] = [
     { page: 'rapor', label: 'Rapor pelari', short: 'Rapor' },
     { page: 'replay', label: 'Replay lomba', short: 'Replay' },
+    { page: 'grup', label: 'Grup', short: 'Grup' },
     { page: 'prediksi', label: 'Prediksi', short: 'Prediksi' },
     { page: 'rencana', label: 'Rencana split', short: 'Rencana' },
     { page: 'lomba', label: 'Ringkasan lomba', short: 'Ringkasan' },
@@ -118,6 +120,8 @@
       <Report {race} bib={route.bib} />
     {:else if route.page === 'replay'}
       <Replay {race} bib={route.bib} />
+    {:else if route.page === 'grup'}
+      <Group {race} bib={route.bib} />
     {:else if route.page === 'prediksi'}
       <Predict {race} />
     {:else if route.page === 'rencana'}
@@ -317,7 +321,7 @@
       padding: 0;
       height: 40px;
     }
-    /* Seven tabs don't fit a phone: they scroll sideways, the edge fades to hint at more. */
+    /* Eight tabs don't fit a phone: they scroll sideways, the edge fades to hint at more. */
     .tabs {
       gap: 20px;
       padding-right: 32px;

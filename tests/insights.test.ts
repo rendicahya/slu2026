@@ -13,6 +13,9 @@ import {
   paceByFifth,
   drops,
   cotView,
+  rivals,
+  twin,
+  climber,
 } from '../src/lib/insights.ts';
 
 function load(cat: string): Race {
@@ -20,6 +23,7 @@ function load(cat: string): Race {
 }
 
 const k7 = load('7K');
+const k15 = load('15K');
 const k50 = load('50K');
 const k120 = load('120K');
 
@@ -91,4 +95,54 @@ test('stops agree with the overview and the cut-off view adds up', () => {
   assert.equal(c.finishers, k50.finishers.length);
   assert.equal(c.over, k50.runners.filter((r) => r.status === 'O' && r.t[k50.fin] !== null).length);
   assert.ok(c.offsets.filter((o) => o.runner.status === 'F').every((o) => o.x <= 0));
+});
+
+test('rivals traded places at least twice and are ordered by swaps', () => {
+  for (const r of [k50.finishers[300], k50.finishers[700], k120.finishers[30]]) {
+    const race = r === k120.finishers[30] ? k120 : k50;
+    const rs = rivals(race, r);
+    for (let i = 0; i < rs.length; i++) {
+      const x = rs[i];
+      assert.ok(x.swaps >= 2 && x.shared >= 3 && x.runner !== r);
+      if (i) assert.ok(rs[i - 1].swaps >= x.swaps);
+      assert.equal(x.gap, (x.runner.t[x.last] as number) - (r.t[x.last] as number));
+    }
+  }
+  // Rivalry is mutual: the swap count is the same seen from either side.
+  const r = k50.finishers[500];
+  const top = rivals(k50, r)[0];
+  if (top) {
+    const back = rivals(k50, top.runner, 1000).find((x) => x.runner === r);
+    assert.ok(back && back.swaps === top.swaps);
+  }
+});
+
+test('a twin has a similar split pattern and shares sum to one', () => {
+  for (const r of [k50.finishers[10], k50.finishers[600], k15.finishers[100]]) {
+    const race = r === k15.finishers[100] ? k15 : k50;
+    const t = twin(race, r)!;
+    assert.ok(t && t.runner !== r);
+    assert.ok(Math.abs(t.segs.reduce((a, s) => a + s.mine, 0) - 1) < 1e-9);
+    assert.ok(Math.abs(t.segs.reduce((a, s) => a + s.theirs, 0) - 1) < 1e-9);
+    assert.ok(t.diff >= 0 && t.diff < 0.05, `${race.cat} ${r.bib} ${t.diff}`);
+  }
+  // Two segments are not a pattern.
+  assert.equal(twin(k7, k7.finishers[0]), null);
+});
+
+test('climber type follows the gap between uphill and downhill strength', () => {
+  const kind = (from: number) => ({ kind: (from === 0 ? 'up' : from === 1 ? 'down' : 'mixed') as 'up' | 'down' | 'mixed', km: 2 });
+  const c = climber(
+    [
+      { from: 0, to: 1, beat: 0.8 },
+      { from: 1, to: 2, beat: 0.4 },
+      { from: 2, to: 3, beat: 0.1 },
+    ],
+    kind,
+  );
+  assert.equal(c.type, 'climber');
+  assert.equal(c.up, 0.8);
+  assert.equal(c.down, 0.4);
+  assert.equal(climber([{ from: 0, to: 1, beat: 0.5 }, { from: 1, to: 2, beat: 0.55 }], kind).type, 'balanced');
+  assert.equal(climber([{ from: 0, to: 1, beat: 0.5 }], kind).type, null);
 });

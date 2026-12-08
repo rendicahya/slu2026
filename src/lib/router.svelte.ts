@@ -1,9 +1,9 @@
-// Minimal hash router: #/<page>/<category>[/<bib>]
+// Minimal hash router: #/<page>/<category>[/<bib>], where <bib> may be a comma-separated list (groups)
 
 import { CATEGORIES, type Category } from './race';
 
-export type Page = 'rapor' | 'replay' | 'prediksi' | 'rencana' | 'lomba' | 'analisis' | 'data';
-const PAGES: Page[] = ['rapor', 'replay', 'prediksi', 'rencana', 'lomba', 'analisis', 'data'];
+export type Page = 'rapor' | 'replay' | 'grup' | 'prediksi' | 'rencana' | 'lomba' | 'analisis' | 'data';
+const PAGES: Page[] = ['rapor', 'replay', 'grup', 'prediksi', 'rencana', 'lomba', 'analisis', 'data'];
 
 export interface Route {
   page: Page;
@@ -20,8 +20,13 @@ function parse(hash: string): Route {
   };
 }
 
+/** BIBs in a route's bib part (one, or a comma-separated group). */
+export function bibList(bib: string | null): string[] {
+  return bib ? [...new Set(bib.split(',').map((b) => b.trim().replace(/^0+(?=\d)/, '')).filter(Boolean))] : [];
+}
+
 export function href(page: Page, cat: Category, bib?: string | null): string {
-  return `#/${page}/${cat}${bib ? `/${encodeURIComponent(bib)}` : ''}`;
+  return `#/${page}/${cat}${bib ? `/${encodeURIComponent(bib).replace(/%2C/g, ',')}` : ''}`;
 }
 
 class Router {

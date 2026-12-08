@@ -272,6 +272,146 @@ export function paceByFifth(p: Pacing): Record<PaceType, number>[] {
 }
 
 // ---------------------------------------------------------------------------
+// Rivals and twins
+
+export interface Rival {
+  runner: Runner;
+  /** Times the order between the two changed from one checkpoint to the next. */
+  swaps: number;
+  /** Checkpoints (start excluded) where both were scanned. */
+  shared: number;
+  /** Last checkpoint both were scanned at. */
+  last: number;
+  /** Their time minus yours at that checkpoint: positive = you were ahead. */
+  gap: number;
+}
+
+/**
+ * Runners the runner kept trading places with: the order between the two flips at least twice
+ * across the checkpoints both were scanned at. The start line is left out: the order there is
+ * where people stood in the corral, not racing.
+ */
+export function rivals(race: Race, r: Runner, limit = 3): Rival[] {
+  const idx = scanned(r).filter((g) => g > 0);
+  const out: (Rival & { mean: number })[] = [];
+  for (const p of race.runners) {
+    if (p === r) continue;
+    let swaps = 0;
+    let sign = 0;
+    let shared = 0;
+    let last = -1;
+    let sum = 0;
+    for (const g of idx) {
+      const pt = p.t[g];
+      if (pt === null) continue;
+      const d = pt - (r.t[g] as number);
+      shared++;
+      last = g;
+      sum += Math.abs(d);
+      const s = Math.sign(d);
+      if (s === 0) continue;
+      if (sign !== 0 && s !== sign) swaps++;
+      sign = s;
+    }
+    if (swaps >= 2 && shared >= 3) {
+      out.push({ runner: p, swaps, shared, last, gap: (p.t[last] as number) - (r.t[last] as number), mean: sum / shared });
+    }
+  }
+  return out
+    .sort((a, b) => b.swaps - a.swaps || a.mean - b.mean)
+    .slice(0, limit)
+    .map(({ mean: _m, ...x }) => x);
+}
+
+export interface Twin {
+  runner: Runner;
+  /** Mean absolute difference of the two runners' shares of time per segment (0..1). */
+  diff: number;
+  /** The segments compared, with each runner's share of their own time. */
+  segs: { from: number; to: number; mine: number; theirs: number }[];
+}
+
+/**
+ * The runner whose time was split over the segments in the most similar proportions: same
+ * pattern, whatever the speed. Segments run between the runner's own scans, from the start
+ * line to the last checkpoint they reached; only runners scanned at every one of those count.
+ */
+export function twin(race: Race, r: Runner): Twin | null {
+  const idx = scanned(r);
+  if (idx[0] !== 0) idx.unshift(0);
+  if (idx.length < 4) return null;
+  const shares = (x: Runner): number[] | null => {
+    const ts = idx.map((g) => (g === 0 ? (at(x, 0) ?? 0) : x.t[g]));
+    if (ts.some((t) => t === null)) return null;
+    const total = (ts[ts.length - 1] as number) - (ts[0] as number);
+    if (!(total > 0)) return null;
+    const out: number[] = [];
+    for (let k = 0; k + 1 < ts.length; k++) {
+      const s = (ts[k + 1] as number) - (ts[k] as number);
+      if (s <= 0) return null;
+      out.push(s / total);
+    }
+    return out;
+  };
+  const mine = shares(r);
+  if (!mine) return null;
+  let best: { runner: Runner; diff: number; theirs: number[] } | null = null;
+  for (const p of race.runners) {
+    if (p === r) continue;
+    const theirs = shares(p);
+    if (!theirs) continue;
+    let d = 0;
+    for (let k = 0; k < mine.length; k++) d += Math.abs(mine[k] - theirs[k]);
+    d /= mine.length;
+    if (!best || d < best.diff) best = { runner: p, diff: d, theirs };
+  }
+  if (!best) return null;
+  const b = best;
+  return {
+    runner: b.runner,
+    diff: b.diff,
+    segs: mine.map((m, k) => ({ from: idx[k], to: idx[k + 1], mine: m, theirs: b.theirs[k] })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Climbing and descending
+
+export type Terrain = 'up' | 'down' | 'mixed';
+
+export interface Climber {
+  /** Mean share of comparable runners beaten on mostly-uphill segments, null without any. */
+  up: number | null;
+  down: number | null;
+  /** Kilometres of each kind among the segments compared. */
+  upKm: number;
+  downKm: number;
+  type: 'climber' | 'descender' | 'balanced' | null;
+}
+
+/** Up and down strength must differ by this much (share of runners beaten) to call a type. */
+export const CLIMB_GAP = 0.12;
+
+/**
+ * Whether a runner did better against comparable runners going up or coming down, from their
+ * segment comparison (Segment.beat) and each segment's terrain. Means are weighted by length.
+ */
+export function climber(segs: { from: number; to: number; beat: number }[], terrain: (from: number, to: number) => { kind: Terrain; km: number }): Climber {
+  const acc = { up: { w: 0, s: 0 }, down: { w: 0, s: 0 } };
+  for (const s of segs) {
+    const t = terrain(s.from, s.to);
+    if (t.kind === 'mixed' || !(t.km > 0)) continue;
+    acc[t.kind].w += t.km;
+    acc[t.kind].s += t.km * s.beat;
+  }
+  const up = acc.up.w ? acc.up.s / acc.up.w : null;
+  const down = acc.down.w ? acc.down.s / acc.down.w : null;
+  let type: Climber['type'] = null;
+  if (up !== null && down !== null) type = up - down >= CLIMB_GAP ? 'climber' : down - up >= CLIMB_GAP ? 'descender' : 'balanced';
+  return { up, down, upKm: acc.up.w, downKm: acc.down.w, type };
+}
+
+// ---------------------------------------------------------------------------
 // Where runners stopped, and how close finishers came to the cut-off
 
 export interface DropRow {

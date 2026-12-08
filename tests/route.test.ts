@@ -11,6 +11,9 @@ import {
   trackOf,
   trackAt,
   standings,
+  segmentShape,
+  density,
+  hotspots,
   type Route,
 } from '../src/lib/route.ts';
 
@@ -125,4 +128,35 @@ test('the live order at the end is the official finish order, without non-finish
   const mid = standings(tracks, tracks.map((tr) => trackAt(tr, 5 * 3600)));
   const moving = mid.filter((s) => s.state.phase === 'moving');
   for (let i = 1; i < moving.length; i++) assert.ok(moving[i - 1].state.e >= moving[i].state.e);
+});
+
+test('segment shapes split each course into its climbs and descents', () => {
+  const r = route('50K');
+  const race = parseRace(json('50K.json'));
+  const top = race.gates.findIndex((g) => g.name === 'Puncak Lawu');
+  // The leg into the summit climbs; the leg after it descends.
+  assert.equal(segmentShape(r, top - 1, top).kind, 'up');
+  assert.equal(segmentShape(r, top, top + 1).kind, 'down');
+  let km = 0;
+  for (let g = 0; g < race.fin; g++) km += segmentShape(r, g, g + 1).km;
+  assert.ok(Math.abs(km - r.km.at(-1)!) < 1e-6);
+});
+
+test('density counts every runner on course once per time row', () => {
+  const race = parseRace(json('15K.json'));
+  const r = route('15K');
+  const tracks = race.runners.map((x) => trackOf(r, x));
+  const d = density(r, tracks, 600, 0.5);
+  for (let row = 0; row < d.rows; row++) {
+    const t = (row + 0.5) * d.step;
+    const moving = tracks.filter((tr) => trackAt(tr, t).phase === 'moving').length;
+    let sum = 0;
+    for (let c = 0; c < d.cols; c++) sum += d.counts[row * d.cols + c];
+    assert.equal(sum, moving, `row ${row}`);
+  }
+  const hs = hotspots(d, 3, 2, 1);
+  assert.ok(hs.length > 0 && hs.every((h, i) => i === 0 || hs[i - 1].count >= h.count));
+  assert.ok(hs.every((h) => h.col * d.bin >= 1));
+  for (let i = 0; i < hs.length; i++)
+    for (let j = 0; j < i; j++) assert.ok(Math.abs(hs[i].col - hs[j].col) * d.bin >= 2);
 });

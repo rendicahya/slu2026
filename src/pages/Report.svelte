@@ -18,8 +18,10 @@
   import Histogram from '../components/Histogram.svelte';
   import RouteMap from '../components/RouteMap.svelte';
   import PassChart from '../components/PassChart.svelte';
-  import { passes, segmentBoards, segmentPlaces, pacing, PACE_LABEL } from '../lib/insights';
-  import { drawCard, toBlob, type CardData } from '../lib/card';
+  import ElevationChart from '../components/ElevationChart.svelte';
+  import { passes, segmentBoards, segmentPlaces, pacing, rivals, twin, climber, PACE_LABEL } from '../lib/insights';
+  import { loadRoute, segmentShape, type Route } from '../lib/route';
+  import { drawCard, toBlob, type CardData, type CardFormat } from '../lib/card';
 
   let { race, bib }: { race: Race; bib: string | null } = $props();
 
@@ -147,6 +149,49 @@
   const places = $derived(runner ? segmentPlaces(boards, runner) : []);
   const pace = $derived(pacing(race));
   const myPace = $derived(runner ? (pace.byBib.get(runner.bib) ?? null) : null);
+  const rivalList = $derived(runner ? rivals(race, runner) : []);
+  const twinOf = $derived(runner ? twin(race, runner) : null);
+
+  // The course profile, for the climbing/descending comparison.
+  let route = $state.raw<Route | null>(null);
+  $effect(() => {
+    const cat = race.cat;
+    route = null;
+    loadRoute(cat)
+      .then((r) => {
+        if (race.cat === cat) route = r;
+      })
+      .catch(() => {});
+  });
+  const shape = (a: number, b: number) => segmentShape(route as Route, a, b);
+  const climb = $derived(route ? climber(segs, shape) : null);
+  const CLIMB_LABEL = { climber: 'Pendaki', descender: 'Penurun', balanced: 'Seimbang' } as const;
+  const CLIMB_DESC = {
+    climber: 'lebih kuat di tanjakan daripada di turunan',
+    descender: 'lebih kuat di turunan daripada di tanjakan',
+    balanced: 'sama kuatnya di tanjakan dan turunan',
+  } as const;
+
+  /** "4 mnt", "1 j 05 mnt" */
+  const gapText = (s: number) => delta(Math.abs(s)).slice(1);
+
+  function rivalText(x: (typeof rivalList)[number], html: boolean): string {
+    const b = (s: string) => (html ? `<b>${s}</b>` : s);
+    const where = x.last === race.fin ? 'di finish' : `di ${race.gates[x.last].name}`;
+    const end =
+      Math.abs(x.gap) < 30
+        ? `${where} kalian hampir bersamaan`
+        : x.gap > 0
+          ? `${where} kamu ${gapText(x.gap)} di depannya`
+          : `${where} dia ${gapText(x.gap)} di depanmu`;
+    return `Rival: ${b(x.runner.name)}. Kalian bertukar posisi ${x.swaps} kali; ${end}.`;
+  }
+
+  function climbText(html: boolean): string | null {
+    if (!climb?.type || climb.up === null || climb.down === null) return null;
+    const b = (s: string) => (html ? `<b>${s}</b>` : s);
+    return `Karakter: ${b(CLIMB_LABEL[climb.type].toLowerCase())}, ${CLIMB_DESC[climb.type]}. Di tanjakan lebih cepat dari ${pct(climb.up)} pelari setara, di turunan ${pct(climb.down)}.`;
+  }
 
   const finishPct = $derived.by(() => {
     if (!runner || runner.status !== 'F') return null;
@@ -191,14 +236,15 @@
       out.push(
         `Kamu melewati garis start <b>${dur(s0)}</b> setelah gun start. Di klasemen resmi (gun time), waktu ini ikut terhitung.`,
       );
-    for (const f of extras) out.push(f.html);
+    for (const f of extras) if (!f.cardOnly) out.push(f.html);
     return out;
   });
 
   // Overtaking, segment places and pacing type, as HTML for the page and plain text for the card.
   const extras = $derived.by(() => {
     if (!runner) return [];
-    const out: { html: string; card?: string; rank: number }[] = [];
+    // cardOnly: shown in its own section on the page, so only the card repeats it.
+    const out: { html: string; card?: string; rank: number; cardOnly?: boolean }[] = [];
     const sexWord = SEX_LABEL[runner.sex].toLowerCase();
     const seg = (a: number, b: number) => `${race.gates[a].name} → ${race.gates[b].name}`;
     const wins = places.filter((p) => p.place === 1);
@@ -225,12 +271,15 @@
         html: `Paling banyak menyalip di <b>${seg(most.from, most.to)}</b>: ${num(most.passed)} pelari, sementara ${num(most.passedBy)} menyalipmu.`,
         rank: 2,
       });
+    if (rivalList[0]) out.push({ html: rivalText(rivalList[0], true), card: rivalText(rivalList[0], false), rank: 2.5, cardOnly: true });
     if (myPace)
       out.push({
         html: `Tipe pacing: <b>${PACE_LABEL[myPace.type].toLowerCase()}</b>. Paruh kedua (mulai ${race.gates[pace.mid].name}) butuh ${num(myPace.ratio, 2)}× waktu paruh pertama; finisher tipikal ${num(pace.ref, 2)}×.`,
         rank: 3,
       });
-    return out;
+    const ct = climbText(true);
+    if (ct) out.push({ html: ct, card: climbText(false) ?? undefined, rank: 4, cardOnly: true });
+    return out.sort((a, b) => a.rank - b.rank);
   });
 
   // ---- Shareable card
@@ -283,19 +332,38 @@
     };
   }
 
-  async function openCard() {
+  let cardFormat = $state<CardFormat>('story');
+
+  async function makeCard() {
     if (!runner) return;
-    cardOpen = true;
-    dialog?.showModal();
-    if (cardUrl) return;
+    const r = runner;
+    const fmt = cardFormat;
     cardBusy = true;
     try {
-      const blob = await toBlob(await drawCard(cardData(runner)));
-      cardFile = new File([blob], `lawu-splits-${race.cat}-${runner.bib}.png`, { type: 'image/png' });
+      const blob = await toBlob(await drawCard(cardData(r), fmt));
+      if (r !== runner || fmt !== cardFormat) return;
+      if (cardUrl) URL.revokeObjectURL(cardUrl);
+      cardFile = new File([blob], `lawu-splits-${race.cat}-${r.bib}${fmt === 'square' ? '-feed' : ''}.png`, { type: 'image/png' });
       cardUrl = URL.createObjectURL(blob);
     } finally {
       cardBusy = false;
     }
+  }
+
+  async function openCard() {
+    if (!runner) return;
+    cardOpen = true;
+    dialog?.showModal();
+    if (!cardUrl) await makeCard();
+  }
+
+  function setFormat(f: CardFormat) {
+    if (f === cardFormat) return;
+    cardFormat = f;
+    if (cardUrl) URL.revokeObjectURL(cardUrl);
+    cardUrl = null;
+    cardFile = null;
+    makeCard();
   }
 
   function closeCard() {
@@ -410,7 +478,7 @@
   <dialog class="cardlg" bind:this={dialog} onclose={() => (cardOpen = false)} aria-label="Kartu rapor">
     {#if cardOpen}
       <div class="cardbox">
-        <div class="preview">
+        <div class="preview" class:square={cardFormat === 'square'}>
           {#if cardUrl}
             <img src={cardUrl} alt="Kartu rapor {runner.name}, {race.cat}" />
           {:else}
@@ -419,7 +487,15 @@
         </div>
         <div class="cardside">
           <h2>Kartu rapor</h2>
-          <p class="muted">Gambar 1080 × 1920, pas untuk story Instagram atau status WhatsApp.</p>
+          <div class="seg fmt" role="group" aria-label="Ukuran kartu">
+            <button type="button" aria-pressed={cardFormat === 'story'} onclick={() => setFormat('story')}>Story 9:16</button>
+            <button type="button" aria-pressed={cardFormat === 'square'} onclick={() => setFormat('square')}>Feed 1:1</button>
+          </div>
+          <p class="muted">
+            {cardFormat === 'story'
+              ? 'Gambar 1080 × 1920, pas untuk story Instagram atau status WhatsApp.'
+              : 'Gambar 1080 × 1080, pas untuk unggahan feed Instagram atau Facebook.'}
+          </p>
           <div class="cardacts">
             {#if canShare}
               <button class="btn" type="button" onclick={shareCard}>Bagikan</button>
@@ -523,6 +599,50 @@
       puncak digambar lurus. Bandingkan dengan pelari lain lewat kolom “Bandingkan BIB” di bagian Posisi.
     </p>
   </section>
+
+  {#if route && segs.length}
+    <section class="section">
+      <header>
+        <div>
+          <h2>Tanjakan dan turunan</h2>
+          <p class="lede">
+            Profil elevasi rute {race.cat}, diwarnai menurut waktu tempuhmu di tiap ruas dibanding pelari setara.
+            Arahkan kursor ke grafik untuk melihat detail tiap ruas.
+          </p>
+        </div>
+      </header>
+      {#if climb && climb.type && climb.up !== null && climb.down !== null}
+        <div class="grid-stats climb">
+          <div>
+            <span class="label">Karakter</span>
+            <div class="v">{CLIMB_LABEL[climb.type]}</div>
+            <div class="s">{CLIMB_DESC[climb.type]}</div>
+          </div>
+          <div>
+            <span class="label">Di tanjakan</span>
+            <div class="v num">{pct(climb.up)}</div>
+            <div class="s">pelari setara lebih lambat darimu, {num(climb.upKm, 1)} km ruas menanjak</div>
+          </div>
+          <div>
+            <span class="label">Di turunan</span>
+            <div class="v num">{pct(climb.down)}</div>
+            <div class="s">pelari setara lebih lambat darimu, {num(climb.downKm, 1)} km ruas menurun</div>
+          </div>
+        </div>
+      {/if}
+      <ElevationChart
+        {route}
+        gates={race.gates.map((g) => g.name)}
+        {segs}
+        {shape}
+        caption="Profil elevasi {race.cat} dengan waktu tempuh BIB {runner.bib} per ruas" />
+      <p class="note">
+        Ruas dihitung menanjak bila naik minimal 40 m per km dan naiknya paling tidak dua kali turunnya; menurun
+        sebaliknya. Ruas yang naik-turun tidak ikut dihitung untuk karakter. Karakter disebut pendaki atau penurun bila
+        selisih kedua angka di atas minimal 12 poin persen. Elevasi dari GPX rute 2025.
+      </p>
+    </section>
+  {/if}
 
   <section class="section">
     <header>
@@ -663,6 +783,81 @@
       caption="Histogram waktu finish {race.cat}" />
   </section>
 
+  {#if rivalList.length || twinOf}
+    <section class="section">
+      <header>
+        <div>
+          <h2>Rival dan kembaran</h2>
+          <p class="lede">
+            Rival: pelari yang paling sering bertukar posisi denganmu dari checkpoint ke checkpoint. Kembaran: pelari yang
+            membagi waktunya di tiap segmen dengan proporsi paling mirip denganmu, berapa pun kecepatannya.
+          </p>
+        </div>
+      </header>
+      <div class="duo">
+        {#if rivalList.length}
+          <div class="duocard">
+            <span class="label">Rival</span>
+            <ol class="rivals">
+              {#each rivalList as x (x.runner.bib)}
+                <li>
+                  <a href={href('rapor', race.cat, x.runner.bib)}>{x.runner.name}</a>
+                  <span class="faint">BIB {x.runner.bib}</span>
+                  <span class="rv">
+                    bertukar posisi <b>{x.swaps}×</b> ·
+                    {#if Math.abs(x.gap) < 30}bersamaan{:else if x.gap > 0}kamu {gapText(x.gap)} di depan{:else}dia {gapText(x.gap)} di depan{/if}
+                    {x.last === race.fin ? 'di finish' : `di ${race.gates[x.last].name}`}
+                  </span>
+                  <button class="linkish" type="button" onclick={() => ((compareBib = x.runner.bib), (compareQuery = x.runner.bib))}>Bandingkan</button>
+                </li>
+              {/each}
+            </ol>
+          </div>
+        {/if}
+        {#if twinOf}
+          {@const tw = twinOf}
+          {@const fa = tw.segs.at(-1)?.to ?? 0}
+          <div class="duocard">
+            <span class="label">Kembaran pacing</span>
+            <p class="twname">
+              <a href={href('rapor', race.cat, tw.runner.bib)}>{tw.runner.name}</a>
+              <span class="faint">BIB {tw.runner.bib}</span>
+            </p>
+            <p class="muted twsub">
+              Rata-rata beda porsi waktu hanya {num(tw.diff * 100, 1)} poin persen per segmen.
+              {#if runner.t[fa] !== null && tw.runner.t[fa] !== null}
+                {@const d = (tw.runner.t[fa] as number) - (runner.t[fa] as number)}
+                Di {fa === race.fin ? 'finish' : race.gates[fa].name}
+                {Math.abs(d) < 60 ? 'kalian hampir bersamaan' : d > 0 ? `kamu ${gapText(d)} lebih dulu` : `dia ${gapText(d)} lebih dulu`}.
+              {/if}
+            </p>
+            <div class="twrows">
+              {#each tw.segs as s (s.from)}
+                {@const mx = Math.max(...tw.segs.flatMap((q) => [q.mine, q.theirs]))}
+                <div class="twrow" title="{race.gates[s.from].name} → {race.gates[s.to].name}: kamu {pct(s.mine, 1)}, dia {pct(s.theirs, 1)}">
+                  <span class="twseg">→ {race.gates[s.to].name}</span>
+                  <span class="twbars">
+                    <i class="me" style:width="{(s.mine / mx) * 100}%"></i>
+                    <i class="tw" style:width="{(s.theirs / mx) * 100}%"></i>
+                  </span>
+                  <span class="twv">{pct(s.mine)}</span>
+                </div>
+              {/each}
+            </div>
+            <div class="legend twlegend">
+              <span><i class="me"></i>Kamu</span>
+              <span><i class="tw"></i>{tw.runner.name}</span>
+            </div>
+          </div>
+        {/if}
+      </div>
+      <p class="note">
+        Bertukar posisi dihitung setiap kali urutan kalian berdua berbalik antara dua checkpoint (garis start tidak
+        dihitung). Porsi waktu: lama tiap segmen dibagi total waktumu dari garis start sampai checkpoint terakhir.
+      </p>
+    </section>
+  {/if}
+
   <section class="section">
     <header>
       <div>
@@ -672,6 +867,10 @@
           start tidak dihitung).
         </p>
       </div>
+      {#if mates.length}
+        <a class="btn ghost linkbtn no-print" href={href('grup', race.cat, [runner.bib, ...mates.slice(0, 7).map((m) => m.runner.bib)].join(','))}
+          >Bandingkan sebagai grup</a>
+      {/if}
     </header>
     {#if mates.length}
       <div class="scroll-x"><table class="data">
@@ -1034,6 +1233,155 @@
     margin-bottom: 14px;
   }
 
+  .climb {
+    margin-bottom: 20px;
+  }
+
+  .duo {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  .duocard {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-top: 4px solid var(--accent);
+    padding: 14px 16px;
+    min-width: 0;
+  }
+
+  .rivals {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0;
+  }
+
+  .rivals li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    padding: 9px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .rivals li:first-child {
+    border-top: 0;
+  }
+
+  .rivals li a {
+    font-weight: 600;
+  }
+
+  .rivals .faint {
+    font-size: 12.5px;
+  }
+
+  .rv {
+    flex-basis: 100%;
+    font-size: 13.5px;
+    color: var(--ink-2);
+  }
+
+  .rivals .linkish {
+    font-size: 12.5px;
+  }
+
+  .twname {
+    margin-top: 6px;
+    font-weight: 600;
+    font-size: 17px;
+  }
+
+  .twname .faint {
+    font-size: 12.5px;
+    font-weight: 400;
+    margin-left: 6px;
+  }
+
+  .twsub {
+    font-size: 13.5px;
+    margin: 2px 0 10px;
+  }
+
+  .twrow {
+    display: grid;
+    grid-template-columns: minmax(70px, 34%) 1fr 44px;
+    gap: 8px;
+    align-items: center;
+    padding: 3px 0;
+    font-size: 12.5px;
+  }
+
+  .twseg {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ink-2);
+  }
+
+  .twbars {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .twbars i {
+    display: block;
+    height: 5px;
+    border-radius: 0 2px 2px 0;
+  }
+
+  .twv {
+    text-align: right;
+    color: var(--ink-2);
+  }
+
+  .me {
+    background: var(--s1);
+  }
+
+  .tw {
+    background: var(--s2);
+  }
+
+  .twlegend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin-top: 8px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .twlegend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .twlegend i {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+  }
+
+  @media (max-width: 760px) {
+    .duo {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .fmt {
+    align-self: flex-start;
+  }
+
+  .preview.square {
+    aspect-ratio: 1;
+    width: min(320px, calc(100dvh - 64px));
+  }
+
   .cardlg {
     padding: 0;
     border: 0;
@@ -1105,8 +1453,18 @@
       gap: 14px;
     }
     .preview {
-      width: min(100%, calc((100dvh - 230px) * 9 / 16));
+      width: min(100%, calc((100dvh - 280px) * 9 / 16));
       margin: 0 auto;
+    }
+    .preview.square {
+      width: min(100%, calc(100dvh - 280px));
+    }
+    .fmt {
+      align-self: stretch;
+    }
+    .fmt button {
+      flex: 1;
+      min-height: 40px;
     }
     .cardside {
       min-width: 0;

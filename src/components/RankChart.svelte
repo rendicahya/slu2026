@@ -63,7 +63,7 @@
 <figure class="rank" bind:clientWidth={width}>
   {#if lines.length > 1}
     <div class="legend">
-      {#each lines as l (l.name)}
+      {#each lines as l, li (li)}
         <span><i style:background={l.color}></i>{l.name}</span>
       {/each}
     </div>
@@ -87,7 +87,7 @@
         <text x={sx(i)} y={M.t + ih + 16} text-anchor={i === 0 ? 'start' : i === gates.length - 1 ? 'end' : 'middle'} class="tick">{g}</text>
       {/if}
     {/each}
-    {#each lines as l (l.name)}
+    {#each lines as l, li (li)}
       <path d={path(l.ranks)} fill="none" stroke={l.color} stroke-width="2" stroke-linejoin="round" />
       {#each l.ranks as v, i (i)}
         {#if v !== null}
@@ -100,7 +100,7 @@
     {@const top = Math.min(...lines.map((l) => l.ranks[hover as number] ?? maxRank))}
     <div class="tip" style:left="{sx(hover)}px" style:top="{sy(top)}px">
       <b>{gates[hover]}</b>
-      {#each lines as l (l.name)}
+      {#each lines as l, li (li)}
         <div>
           {lines.length > 1 ? `${l.name}: ` : ''}{l.ranks[hover] === null ? 'tidak tercatat' : `posisi ${l.ranks[hover]} dari ${field[hover]}`}
         </div>
@@ -124,7 +124,8 @@
 
   .legend {
     display: flex;
-    gap: 16px;
+    flex-wrap: wrap;
+    gap: 4px 16px;
     font-size: 13px;
     color: var(--ink-2);
     margin-bottom: 6px;

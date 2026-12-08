@@ -216,6 +216,100 @@ export function standings(tracks: Track[], states: TrackState[]): Standing[] {
   });
 }
 
+export interface SegmentShape {
+  /** Length along the track, km. */
+  km: number;
+  /** Metres climbed and descended. */
+  gain: number;
+  loss: number;
+  kind: 'up' | 'down' | 'mixed';
+}
+
+/** Metres per km of climbing (or descending) that make a segment count as uphill (downhill). */
+export const STEEP = 40;
+
+/**
+ * The terrain between two gates. A segment is uphill when it climbs at least STEEP m per km
+ * and at least twice as much as it descends; downhill the other way round.
+ */
+export function segmentShape(route: Route, from: number, to: number): SegmentShape {
+  const a = route.gates[from];
+  const b = route.gates[to];
+  let gain = 0;
+  let loss = 0;
+  for (let i = a + 1; i <= b; i++) {
+    const d = route.ele[i] - route.ele[i - 1];
+    if (d > 0) gain += d;
+    else loss -= d;
+  }
+  const km = route.km[b] - route.km[a];
+  const kind = km > 0 && gain / km >= STEEP && gain >= 2 * loss ? 'up' : km > 0 && loss / km >= STEEP && loss >= 2 * gain ? 'down' : 'mixed';
+  return { km, gain, loss, kind };
+}
+
+export interface Density {
+  /** Seconds between rows. */
+  step: number;
+  /** Kilometres per column. */
+  bin: number;
+  rows: number;
+  cols: number;
+  /** Runners on course in each (time row, km column) cell: counts[row * cols + col]. */
+  counts: Uint16Array;
+  max: number;
+}
+
+/**
+ * How many runners were on each stretch of the course over time, from the estimated
+ * positions the replay uses. Runners before the start, finished or stopped are not counted.
+ */
+export function density(route: Route, tracks: Track[], step: number, bin: number): Density {
+  const total = route.km[route.km.length - 1];
+  const end = tracks.reduce((m, tr) => Math.max(m, tr.ts[tr.ts.length - 1]), 0);
+  const rows = Math.max(1, Math.ceil(end / step));
+  const cols = Math.max(1, Math.ceil(total / bin));
+  const counts = new Uint16Array(rows * cols);
+  let max = 0;
+  for (let row = 0; row < rows; row++) {
+    const t = (row + 0.5) * step;
+    for (const tr of tracks) {
+      const s = trackAt(tr, t);
+      if (s.phase !== 'moving') continue;
+      const col = Math.min(cols - 1, Math.floor(pointOn(route, route.effort, s.e).km / bin));
+      const v = ++counts[row * cols + col];
+      if (v > max) max = v;
+    }
+  }
+  return { step, bin, rows, cols, counts, max };
+}
+
+export interface Hotspot {
+  row: number;
+  col: number;
+  count: number;
+}
+
+/**
+ * The busiest cells, at most one per stretch of course: after picking a cell, its neighbours
+ * within `apart` km are skipped. Cells nearer the start than `skipKm` are left out.
+ */
+export function hotspots(d: Density, n: number, apart: number, skipKm = 0): Hotspot[] {
+  const cells: Hotspot[] = [];
+  for (let row = 0; row < d.rows; row++)
+    for (let col = 0; col < d.cols; col++) {
+      const count = d.counts[row * d.cols + col];
+      if (count && col * d.bin >= skipKm) cells.push({ row, col, count });
+    }
+  cells.sort((a, b) => b.count - a.count);
+  const out: Hotspot[] = [];
+  for (const c of cells) {
+    if (out.some((o) => Math.abs(o.col - c.col) * d.bin < apart)) continue;
+    out.push(c);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
 /** Time (seconds since the gun) when the runner was estimated to be at a given km, or null. */
 export function timeAtKm(route: Route, r: Runner, km: number): number | null {
   const target = pointOn(route, route.km, km);
