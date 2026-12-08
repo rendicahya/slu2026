@@ -17,6 +17,9 @@
   import RankChart from '../components/RankChart.svelte';
   import Histogram from '../components/Histogram.svelte';
   import RouteMap from '../components/RouteMap.svelte';
+  import PassChart from '../components/PassChart.svelte';
+  import { passes, segmentBoards, segmentPlaces, pacing, PACE_LABEL } from '../lib/insights';
+  import { drawCard, toBlob, type CardData } from '../lib/card';
 
   let { race, bib }: { race: Race; bib: string | null } = $props();
 
@@ -139,6 +142,11 @@
   const rank = $derived(runner ? officialRank(race, runner) : null);
   const chip = $derived(runner ? chipTime(race, runner) : null);
   const mates = $derived(runner ? companions(race, runner) : []);
+  const pass = $derived(runner ? passes(race, runner) : []);
+  const boards = $derived(segmentBoards(race));
+  const places = $derived(runner ? segmentPlaces(boards, runner) : []);
+  const pace = $derived(pacing(race));
+  const myPace = $derived(runner ? (pace.byBib.get(runner.bib) ?? null) : null);
 
   const finishPct = $derived.by(() => {
     if (!runner || runner.status !== 'F') return null;
@@ -181,10 +189,138 @@
     const s0 = runner?.t[0];
     if (s0 != null && s0 > 45)
       out.push(
-        `Kamu melewati garis start <b>${dur(s0)}</b> setelah pistol. Di klasemen resmi (gun time), waktu ini ikut terhitung.`,
+        `Kamu melewati garis start <b>${dur(s0)}</b> setelah gun start. Di klasemen resmi (gun time), waktu ini ikut terhitung.`,
       );
+    for (const f of extras) out.push(f.html);
     return out;
   });
+
+  // Overtaking, segment places and pacing type, as HTML for the page and plain text for the card.
+  const extras = $derived.by(() => {
+    if (!runner) return [];
+    const out: { html: string; card?: string; rank: number }[] = [];
+    const sexWord = SEX_LABEL[runner.sex].toLowerCase();
+    const seg = (a: number, b: number) => `${race.gates[a].name} → ${race.gates[b].name}`;
+    const wins = places.filter((p) => p.place === 1);
+    if (wins.length > 1)
+      out.push({
+        html: `<b>${runner.sex === 'm' ? 'Raja' : 'Ratu'} segmen</b> di ${wins.length} ruas: tercepat di antara ${sexWord} di ${wins.map((w) => seg(w.from, w.from + 1)).join(', ')}.`,
+        card: `${runner.sex === 'm' ? 'Raja' : 'Ratu'} segmen: tercepat di antara ${sexWord} di ${wins.length} dari ${race.fin} ruas.`,
+        rank: 0,
+      });
+    else {
+      const best = [...places].sort((a, b) => a.place - b.place)[0];
+      if (best && best.place <= 10)
+        out.push({
+          html:
+            best.place === 1
+              ? `<b>${runner.sex === 'm' ? 'Raja' : 'Ratu'} segmen</b> ${seg(best.from, best.from + 1)}: tercepat di antara ${num(best.of)} ${sexWord}.`
+              : `Tercepat ke-${best.place} dari ${num(best.of)} ${sexWord} di segmen <b>${seg(best.from, best.from + 1)}</b>.`,
+          rank: 1,
+        });
+    }
+    const most = [...pass].sort((a, b) => b.passed - a.passed)[0];
+    if (most && most.passed >= 5)
+      out.push({
+        html: `Paling banyak menyalip di <b>${seg(most.from, most.to)}</b>: ${num(most.passed)} pelari, sementara ${num(most.passedBy)} menyalipmu.`,
+        rank: 2,
+      });
+    if (myPace)
+      out.push({
+        html: `Tipe pacing: <b>${PACE_LABEL[myPace.type].toLowerCase()}</b>. Paruh kedua (mulai ${race.gates[pace.mid].name}) butuh ${num(myPace.ratio, 2)}× waktu paruh pertama; finisher tipikal ${num(pace.ref, 2)}×.`,
+        rank: 3,
+      });
+    return out;
+  });
+
+  // ---- Shareable card
+  let cardOpen = $state(false);
+  let cardUrl = $state<string | null>(null);
+  let cardFile = $state.raw<File | null>(null);
+  let cardBusy = $state(false);
+  let dialog = $state<HTMLDialogElement>();
+  const canShare = $derived(
+    !!cardFile && typeof navigator !== 'undefined' && !!navigator.canShare && navigator.canShare({ files: [cardFile] }),
+  );
+
+  function plain(html: string): string {
+    return html.replace(/<[^>]+>/g, '');
+  }
+
+  function cardData(r: Runner): CardData {
+    const fin = r.status === 'F';
+    const last = lastGate(r);
+    const stats: CardData['stats'] = [];
+    if (fin && rank && finishPct) {
+      stats.push({ label: 'Posisi', value: `${num(rank.overall)}/${num(rank.ofOverall)}`, sub: 'semua finisher' });
+      stats.push({ label: SEX_LABEL[r.sex], value: `${num(rank.sex)}/${num(rank.ofSex)}`, sub: `sesama ${SEX_LABEL[r.sex].toLowerCase()}` });
+      stats.push({ label: 'Lebih cepat dari', value: pct(finishPct.all), sub: 'finisher' });
+    } else if (last >= 0) {
+      stats.push({ label: 'Terakhir tercatat', value: race.gates[last].name, sub: km(race.gates[last].km) || undefined });
+      stats.push({ label: 'Jam', value: `${clk(r.t[last])}`, sub: `${dur(r.t[last], false)} sejak gun start` });
+    }
+    const segFact = highlights[0] ? plain(highlights[0]) : null;
+    const facts = [...extras.map((e) => e.card ?? plain(e.html)), ...(segFact ? [segFact] : [])];
+    return {
+      cat: race.cat,
+      name: r.name,
+      meta: `BIB ${r.bib} · ${SEX_LABEL[r.sex]}`,
+      heroLabel: fin ? 'Waktu resmi' : 'Status',
+      hero: fin ? dur(r.t[race.fin]) : STATUS_LABEL[r.status],
+      heroSub: fin
+        ? `Finish ${clk(r.t[race.fin])} WIB${chip !== null ? ` · chip time ${dur(chip)}` : ''}`
+        : r.status === 'O'
+          ? `Tiba di finish ${clk(r.t[race.fin])} WIB, setelah batas waktu`
+          : race.gates[Math.max(0, last)].km != null
+            ? `Menempuh ${km(race.gates[Math.max(0, last)].km).replace('KM ', '')} dari ${race.distance} km`
+            : `Berhenti setelah ${race.gates[Math.max(0, last)].name}`,
+      stats,
+      ranks,
+      field: race.gateTimes.map((t) => t.length),
+      gates: race.gates.map((g) => g.name),
+      facts,
+      url: `${location.host}${location.pathname.replace(/\/$/, '')}`,
+    };
+  }
+
+  async function openCard() {
+    if (!runner) return;
+    cardOpen = true;
+    dialog?.showModal();
+    if (cardUrl) return;
+    cardBusy = true;
+    try {
+      const blob = await toBlob(await drawCard(cardData(runner)));
+      cardFile = new File([blob], `lawu-splits-${race.cat}-${runner.bib}.png`, { type: 'image/png' });
+      cardUrl = URL.createObjectURL(blob);
+    } finally {
+      cardBusy = false;
+    }
+  }
+
+  function closeCard() {
+    dialog?.close();
+    cardOpen = false;
+  }
+
+  // A new runner needs a new card.
+  $effect(() => {
+    void runner;
+    return () => {
+      if (cardUrl) URL.revokeObjectURL(cardUrl);
+      cardUrl = null;
+      cardFile = null;
+    };
+  });
+
+  async function shareCard() {
+    if (!cardFile || !runner) return;
+    try {
+      await navigator.share({ files: [cardFile], title: `Rapor ${runner.name} · ${race.cat}`, text: location.href });
+    } catch {
+      /* cancelled */
+    }
+  }
 
   function segName(s: Segment): string {
     return `${race.gates[s.from].name} → ${race.gates[s.to].name}`;
@@ -264,8 +400,41 @@
       <h2 class="bibno">{runner.name}</h2>
       <span class="status" class:ok={runner.status === 'F'}>{STATUS_LABEL[runner.status]}</span>
     </div>
-    <button class="btn ghost no-print" type="button" onclick={copyLink}>{copied ? 'Tautan disalin' : 'Salin tautan'}</button>
+    <div class="acts no-print">
+      <button class="btn" type="button" onclick={openCard}>Kartu rapor</button>
+      <button class="btn ghost" type="button" onclick={copyLink}>{copied ? 'Tautan disalin' : 'Salin tautan'}</button>
+    </div>
   </section>
+
+  <dialog class="cardlg" bind:this={dialog} onclose={() => (cardOpen = false)} aria-label="Kartu rapor">
+    {#if cardOpen}
+      <div class="cardbox">
+        <div class="preview">
+          {#if cardUrl}
+            <img src={cardUrl} alt="Kartu rapor {runner.name}, {race.cat}" />
+          {:else}
+            <p class="muted">{cardBusy ? 'Membuat kartu…' : ''}</p>
+          {/if}
+        </div>
+        <div class="cardside">
+          <h2>Kartu rapor</h2>
+          <p class="muted">Gambar 1080 × 1920, pas untuk story Instagram atau status WhatsApp.</p>
+          <div class="cardacts">
+            {#if canShare}
+              <button class="btn" type="button" onclick={shareCard}>Bagikan</button>
+            {/if}
+            <a
+              class="btn"
+              class:ghost={canShare}
+              href={cardUrl ?? undefined}
+              download={cardFile?.name}
+              aria-disabled={!cardUrl}>Unduh PNG</a>
+            <button class="btn ghost" type="button" onclick={closeCard}>Tutup</button>
+          </div>
+        </div>
+      </div>
+    {/if}
+  </dialog>
 
   {#if runner.status === 'F' && rank && finishPct}
     <div class="grid-stats">
@@ -329,7 +498,7 @@
         <h2>Peta perjalanan</h2>
         <p class="lede">
           Rute {race.cat} dengan jejak larimu. Warna tiap ruas membandingkan waktu tempuhmu dengan pelari yang tiba di
-          checkpoint sebelumnya pada jam yang sama. Tekan putar untuk mengulang perjalanan dari pistol start, atau
+          checkpoint sebelumnya pada jam yang sama. Tekan putar untuk mengulang perjalanan dari gun start, atau
           <a href={href('replay', race.cat, runner.bib)}>lihat di tengah semua pelari {race.cat}</a>.
         </p>
       </div>
@@ -414,7 +583,7 @@
       </table>
     </div>
     <p class="note">
-      Waktu tempuh dihitung dari pistol start (gun time), sama dengan dasar klasemen resmi. Checkpoint tanpa catatan
+      Waktu tempuh dihitung dari gun start, sama dengan dasar klasemen resmi. Checkpoint tanpa catatan
       waktu ditandai “–”; segmennya digabung dengan segmen berikutnya.
     </p>
   </section>
@@ -444,6 +613,19 @@
         ...(other ? [{ name: other.name, color: 'var(--s2)', ranks: ranksOf(other) }] : []),
       ]}
       caption="Posisi BIB {runner.bib} di setiap checkpoint" />
+
+    {#if pass.length}
+      <h3 class="sub">Salip-menyalip per segmen</h3>
+      <p class="lede sublede">
+        Berapa pelari yang kamu salip (di depanmu di awal segmen, di belakangmu di ujungnya) dan berapa yang
+        menyalipmu.
+      </p>
+      <PassChart passes={pass} gates={race.gates.map((g) => g.name)} />
+      <p class="note">
+        Hanya pelari yang tercatat di kedua ujung segmen yang dihitung. Pelari yang berhenti di tengah segmen tidak
+        dihitung sebagai disalip, jadi posisi di grafik atas bisa naik lebih banyak dari selisih ini.
+      </p>
+    {/if}
   </section>
 
   <section class="section">
@@ -744,5 +926,111 @@
 
   .empty {
     padding: 40px 0;
+  }
+
+  .acts {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .sub {
+    font: 600 20px/1.2 var(--display);
+    margin-top: 32px;
+  }
+
+  .sublede {
+    margin-bottom: 14px;
+  }
+
+  .cardlg {
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--ink);
+    max-width: min(760px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    box-shadow: 0 20px 60px rgb(0 0 0 / 0.35);
+  }
+
+  .cardlg::backdrop {
+    background: rgb(10 10 9 / 0.7);
+  }
+
+  .cardbox {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 24px;
+    padding: 20px;
+  }
+
+  .preview {
+    width: min(320px, calc((100dvh - 64px) * 9 / 16));
+    aspect-ratio: 9 / 16;
+    background: #111110;
+    border-radius: 4px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+  }
+
+  .preview img {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .cardside {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 200px;
+  }
+
+  .cardacts {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .cardacts .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+  }
+
+  .cardacts a[aria-disabled='true'] {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  @media (max-width: 640px) {
+    .cardbox {
+      grid-template-columns: 1fr;
+      padding: 14px;
+      gap: 14px;
+    }
+    .preview {
+      width: min(100%, calc((100dvh - 230px) * 9 / 16));
+      margin: 0 auto;
+    }
+    .cardside {
+      min-width: 0;
+    }
+    .cardside h2,
+    .cardside p {
+      display: none;
+    }
+    .cardacts {
+      flex-direction: row;
+      margin-top: 0;
+    }
+    .cardacts .btn {
+      flex: 1;
+      padding: 0 8px;
+    }
   }
 </style>

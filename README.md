@@ -10,7 +10,7 @@ Proyek independen, tidak berafiliasi dengan penyelenggara.
 - **Rapor pelari** — cari BIB: split, posisi di tiap checkpoint, perbandingan tiap segmen dengan
   pelari yang tiba di jam yang sama, teman seperjalanan, bandingkan dua BIB. Peta perjalanan:
   rute di peta topografi dengan ruas diwarnai menurut performa, putar ulang posisi pelari dari
-  pistol start, dan profil elevasi.
+  gun start, dan profil elevasi.
 - **Prediksi** — pilih checkpoint dan jam tiba: peluang finish resmi, perkiraan jam finish, jam
   tiba di checkpoint berikutnya.
 - **Rencana split** — pilih target finish: jam target per checkpoint (bisa dicetak sebagai pace band).

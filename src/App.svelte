@@ -8,6 +8,7 @@
   import Predict from './pages/Predict.svelte';
   import Planner from './pages/Planner.svelte';
   import Overview from './pages/Overview.svelte';
+  import Analysis from './pages/Analysis.svelte';
   import About from './pages/About.svelte';
 
   const NAV: { page: Page; label: string; short: string }[] = [
@@ -16,6 +17,7 @@
     { page: 'prediksi', label: 'Prediksi', short: 'Prediksi' },
     { page: 'rencana', label: 'Rencana split', short: 'Rencana' },
     { page: 'lomba', label: 'Ringkasan lomba', short: 'Ringkasan' },
+    { page: 'analisis', label: 'Analisis', short: 'Analisis' },
     { page: 'data', label: 'Tentang data', short: 'Data' },
   ];
 
@@ -35,6 +37,17 @@
   });
 
   const ready = $derived(race !== null && race.cat === route.cat);
+
+  // Keep the current tab in view when the tab row scrolls (phones).
+  let tabs = $state<HTMLElement>();
+  $effect(() => {
+    void route.page;
+    const a = tabs?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (a && tabs && tabs.scrollWidth > tabs.clientWidth) {
+      const x = a.getBoundingClientRect().left - tabs.getBoundingClientRect().left + tabs.scrollLeft;
+      tabs.scrollTo({ left: Math.max(0, x - tabs.clientWidth / 2 + a.offsetWidth / 2) });
+    }
+  });
 </script>
 
 <header class="top">
@@ -84,7 +97,7 @@
       {/if}
     </button>
   </div>
-  <nav class="wrap tabs" aria-label="Halaman">
+  <nav class="wrap tabs" aria-label="Halaman" bind:this={tabs}>
     {#each NAV as n (n.page)}
       <a href={href(n.page, route.cat)} aria-current={route.page === n.page ? 'page' : undefined}
         ><span class="long">{n.label}</span><span class="short">{n.short}</span></a>
@@ -111,6 +124,8 @@
       <Planner {race} />
     {:else if route.page === 'lomba'}
       <Overview {race} />
+    {:else if route.page === 'analisis'}
+      <Analysis {race} />
     {:else}
       <About {race} />
     {/if}
@@ -302,9 +317,11 @@
       padding: 0;
       height: 40px;
     }
+    /* Seven tabs don't fit a phone: they scroll sideways, the edge fades to hint at more. */
     .tabs {
-      gap: 0;
-      justify-content: space-between;
+      gap: 20px;
+      padding-right: 32px;
+      mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
     }
     .tabs a {
       padding: 10px 0 11px;

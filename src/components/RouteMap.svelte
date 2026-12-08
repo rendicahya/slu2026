@@ -330,7 +330,7 @@
     <div class="readout">
       <div class="clock">
         <span class="big num">{clk(t)}</span>
-        <span class="muted">WIB · {dur(t)} sejak pistol start</span>
+        <span class="muted">WIB · {dur(t)} sejak gun start</span>
       </div>
       <div class="who">
         <span class="dot me"></span>

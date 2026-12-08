@@ -533,7 +533,7 @@
   <div>
     <h1>Replay lomba</h1>
     <p class="lede">
-      Semua pelari {race.cat} bergerak bersamaan di rute, dari pistol start sampai pelari terakhir. Cari nama untuk
+      Semua pelari {race.cat} bergerak bersamaan di rute, dari gun start sampai pelari terakhir. Cari nama untuk
       menyorot satu pelari, atau klik titik di peta.
     </p>
   </div>
@@ -632,7 +632,7 @@
     <div>
       <span class="label">Jam</span>
       <div class="v num">{clk(t)}</div>
-      <div class="s">WIB · {dur(t)} sejak pistol start</div>
+      <div class="s">WIB · {dur(t)} sejak gun start</div>
     </div>
     <div>
       <span class="label">Di lintasan</span>

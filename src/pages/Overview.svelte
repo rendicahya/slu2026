@@ -135,7 +135,8 @@
       dnf.reduce<Record<string, number>>((a, r) => ((a[r.status] = (a[r.status] ?? 0) + 1), a), {}),
     )
       .map(([k, v]) => `${num(v)} ${k === 'D' ? 'DNF' : STATUS_LABEL[k].toLowerCase().replace('cot', 'COT')}`)
-      .join(', ')}. Pada baris Finish, “mencapai” hanya menghitung finisher resmi.
+      .join(', ')}. Pada baris Finish, “mencapai” hanya menghitung finisher resmi. Siapa yang berhenti karena sudah
+    tertinggal dan seberapa tipis jarak finisher ke COT ada di halaman <a href={href('analisis', race.cat)}>Analisis</a>.
   </p>
 </section>
 

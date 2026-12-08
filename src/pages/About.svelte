@@ -56,7 +56,7 @@
     <h2>Cara menghitung</h2>
     <ul>
       <li>
-        <b>Waktu</b> dihitung dari pistol start (gun time), sama dengan dasar klasemen dan status COT resmi. Chip time
+        <b>Waktu</b> dihitung dari gun start, sama dengan dasar klasemen dan status COT resmi. Chip time
         dihitung dari saat melewati garis start.
       </li>
       <li>
