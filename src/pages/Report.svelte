@@ -1,0 +1,583 @@
+<script lang="ts">
+  import { CATEGORIES, loadRace, type Category, type Race, type Runner } from '../lib/race';
+  import { router, href } from '../lib/router.svelte';
+  import { dur, clock, delta, pct, num, km, STATUS_LABEL, SEX_LABEL, multiDay } from '../lib/format';
+  import {
+    officialRank,
+    chipTime,
+    gateRank,
+    segments,
+    companions,
+    predict,
+    lastGate,
+    finishBins,
+    TOGETHER_TOL,
+    type Segment,
+  } from '../lib/stats';
+  import RankChart from '../components/RankChart.svelte';
+  import Histogram from '../components/Histogram.svelte';
+
+  let { race, bib }: { race: Race; bib: string | null } = $props();
+
+  let query = $state('');
+  let compareQuery = $state('');
+  let compareBib = $state<string | null>(null);
+  let elsewhere = $state<Category[] | null>(null);
+  let copied = $state(false);
+
+  $effect(() => {
+    query = bib ?? '';
+    compareBib = null;
+    compareQuery = '';
+  });
+
+  const runner = $derived(bib ? (race.byBib.get(bib) ?? null) : null);
+  const other = $derived(compareBib ? (race.byBib.get(compareBib) ?? null) : null);
+
+  // When a BIB is not in this category, look for it in the others.
+  $effect(() => {
+    elsewhere = null;
+    const b = bib;
+    if (!b || runner) return;
+    Promise.all(CATEGORIES.filter((c) => c !== race.cat).map((c) => loadRace(c).catch(() => null))).then((rs) => {
+      if (b === bib) elsewhere = rs.filter((r): r is Race => !!r && r.byBib.has(b)).map((r) => r.cat);
+    });
+  });
+
+  function submit(e: SubmitEvent) {
+    e.preventDefault();
+    const b = query.trim().replace(/^0+(?=\d)/, '');
+    if (b) router.go('rapor', race.cat, b);
+  }
+
+  function random() {
+    const pool = race.finishers;
+    const r = pool[Math.floor(Math.random() * pool.length)];
+    router.go('rapor', race.cat, r.bib);
+  }
+
+  function submitCompare(e: SubmitEvent) {
+    e.preventDefault();
+    compareBib = compareQuery.trim() || null;
+  }
+
+  async function copyLink() {
+    await navigator.clipboard.writeText(location.href);
+    copied = true;
+    setTimeout(() => (copied = false), 1800);
+  }
+
+  const multi = $derived(multiDay(race.gun, race.gateTimes[race.fin].at(-1) ?? 0));
+  const clk = (s: number | null) => clock(race.gun, s, multi);
+
+  function ranksOf(r: Runner): (number | null)[] {
+    return r.t.map((x, i) => (x === null ? null : gateRank(race, i, x).rank));
+  }
+
+  const segs = $derived(runner ? segments(race, runner) : []);
+  const segByEnd = $derived(new Map(segs.map((s) => [s.to, s])));
+  const ranks = $derived(runner ? ranksOf(runner) : []);
+  const rank = $derived(runner ? officialRank(race, runner) : null);
+  const chip = $derived(runner ? chipTime(race, runner) : null);
+  const mates = $derived(runner ? companions(race, runner) : []);
+
+  const finishPct = $derived.by(() => {
+    if (!runner || runner.status !== 'F') return null;
+    const same = race.finishers.filter((r) => r.sex === runner.sex);
+    const slower = same.length - same.indexOf(runner) - 1;
+    return { all: (race.finishers.length - race.finishers.indexOf(runner) - 1) / Math.max(1, race.finishers.length - 1), sex: slower / Math.max(1, same.length - 1) };
+  });
+
+  const stop = $derived.by(() => {
+    if (!runner || runner.status === 'F') return null;
+    const g = lastGate(runner);
+    if (g <= 0 || g >= race.fin) return { gate: g, outlook: null };
+    return { gate: g, outlook: predict(race, g, runner.t[g] as number, runner.sex) };
+  });
+
+  // Plain-language highlights from the segment comparison.
+  const highlights = $derived.by(() => {
+    if (segs.length < 2) return [];
+    const sorted = [...segs].sort((a, b) => b.beat - a.beat);
+    const best = sorted[0];
+    const worst = sorted[sorted.length - 1];
+    const out: string[] = [];
+    out.push(
+      `Segmen terkuat: <b>${segName(best)}</b>. Kamu lebih cepat dari ${pct(best.beat)} pelari yang tiba di ${race.gates[best.from].name} pada jam yang sama.`,
+    );
+    if (worst.beat < 0.5)
+      out.push(
+        `Segmen terberat: <b>${segName(worst)}</b>. Hanya lebih cepat dari ${pct(worst.beat)} pelari setara; mereka rata-rata ${delta(worst.time - worst.peerMedian).replace('+', '')} lebih cepat.`,
+      );
+    let gain = { d: 0, i: -1 };
+    for (let i = 1; i < ranks.length; i++) {
+      let j = i - 1;
+      while (j >= 0 && ranks[j] === null) j--;
+      if (j < 0 || ranks[i] === null) continue;
+      const d = (ranks[j] as number) - (ranks[i] as number);
+      if (d > gain.d) gain = { d, i };
+    }
+    if (gain.i > 0 && gain.d >= 3)
+      out.push(`Lonjakan posisi terbesar menjelang <b>${race.gates[gain.i].name}</b>: naik ${num(gain.d)} posisi.`);
+    const s0 = runner?.t[0];
+    if (s0 != null && s0 > 45)
+      out.push(
+        `Kamu melewati garis start <b>${dur(s0)}</b> setelah pistol. Di klasemen resmi (gun time), waktu ini ikut terhitung.`,
+      );
+    return out;
+  });
+
+  function segName(s: Segment): string {
+    return `${race.gates[s.from].name} → ${race.gates[s.to].name}`;
+  }
+
+  const hist = $derived(finishBins(race));
+  const tol = $derived(TOGETHER_TOL[race.cat]);
+</script>
+
+<section class="intro">
+  <div>
+    <h1>Rapor pelari</h1>
+    <p class="lede">
+      Masukkan nomor BIB untuk melihat split, posisi di setiap checkpoint, dan bagaimana tiap segmen dibandingkan
+      dengan pelari yang tiba di titik yang sama pada jam yang sama.
+    </p>
+  </div>
+  <form class="search" onsubmit={submit}>
+    <label class="field">
+      <span class="label">Nomor BIB · {race.cat}</span>
+      <input class="input" inputmode="numeric" autocomplete="off" placeholder="mis. 1234" bind:value={query} />
+    </label>
+    <button class="btn" type="submit">Lihat rapor</button>
+    <button class="btn ghost" type="button" onclick={random}>BIB acak</button>
+  </form>
+</section>
+
+{#if bib && !runner}
+  <section class="section">
+    <p>
+      BIB <b>{bib}</b> tidak ada di daftar pelari {race.cat} yang start.
+      {#if elsewhere && elsewhere.length}
+        Ditemukan di
+        {#each elsewhere as c, i (c)}{i ? ', ' : ''}<a href={href('rapor', c, bib)}>{c}</a>{/each}.
+      {:else if elsewhere}
+        BIB ini juga tidak ditemukan di kategori lain. Mungkin peserta tidak start, atau terdaftar sebagai sweeper.
+      {/if}
+    </p>
+  </section>
+{/if}
+
+{#if runner}
+  <section class="section head">
+    <div class="who">
+      <span class="label">{race.cat} · {SEX_LABEL[runner.sex]}</span>
+      <h2 class="bibno">BIB {runner.bib}</h2>
+      <span class="status" class:ok={runner.status === 'F'}>{STATUS_LABEL[runner.status]}</span>
+    </div>
+    <button class="btn ghost no-print" type="button" onclick={copyLink}>{copied ? 'Tautan disalin' : 'Salin tautan'}</button>
+  </section>
+
+  {#if runner.status === 'F' && rank && finishPct}
+    <div class="grid-stats">
+      <div>
+        <span class="label">Waktu resmi</span>
+        <div class="v num">{dur(runner.t[race.fin])}</div>
+        <div class="s">tiba {clk(runner.t[race.fin])} WIB</div>
+      </div>
+      <div>
+        <span class="label">Chip time</span>
+        <div class="v num">{dur(chip)}</div>
+        <div class="s">dari garis start ke finish</div>
+      </div>
+      <div>
+        <span class="label">Posisi</span>
+        <div class="v num">{num(rank.overall)}<small>&nbsp;/ {num(rank.ofOverall)}</small></div>
+        <div class="s">{SEX_LABEL[runner.sex].toLowerCase()}: {num(rank.sex)} / {num(rank.ofSex)}</div>
+      </div>
+      <div>
+        <span class="label">Lebih cepat dari</span>
+        <div class="v num">{pct(finishPct.all)}</div>
+        <div class="s">finisher; {pct(finishPct.sex)} sesama {SEX_LABEL[runner.sex].toLowerCase()}</div>
+      </div>
+    </div>
+  {:else if stop}
+    <div class="grid-stats">
+      <div>
+        <span class="label">Status</span>
+        <div class="v">{STATUS_LABEL[runner.status]}</div>
+        <div class="s">
+          {runner.status === 'O' ? `tiba ${clk(runner.t[race.fin])} WIB, setelah batas waktu` : 'tidak tercatat di garis finish'}
+        </div>
+      </div>
+      <div>
+        <span class="label">Checkpoint terakhir</span>
+        <div class="v">{race.gates[stop.gate].name}</div>
+        <div class="s">{km(race.gates[stop.gate].km)} · {clk(runner.t[stop.gate])} WIB</div>
+      </div>
+      {#if stop.outlook}
+        <div>
+          <span class="label">Pelari setara yang finish</span>
+          <div class="v num">{pct(stop.outlook.finishRate)}</div>
+          <div class="s">dari {stop.outlook.n} pelari yang tiba di sana pada jam yang hampir sama</div>
+        </div>
+      {/if}
+    </div>
+  {/if}
+
+  {#if highlights.length}
+    <ul class="highlights">
+      {#each highlights as h, i (i)}
+        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+        <li>{@html h}</li>
+      {/each}
+    </ul>
+  {/if}
+
+  <section class="section">
+    <header>
+      <div>
+        <h2>Split per checkpoint</h2>
+        <p class="lede">
+          Kolom terakhir membandingkan waktu segmen dengan ±50 pelari yang tiba di checkpoint sebelumnya paling dekat
+          dengan jam tibamu. Batang ke kanan berarti lebih cepat dari mereka.
+        </p>
+      </div>
+    </header>
+    <div class="scroll-x">
+      <table class="data splits">
+        <thead>
+          <tr>
+            <th>Checkpoint</th>
+            <th class="r">Jam tiba</th>
+            <th class="r">Waktu tempuh</th>
+            <th class="r">Segmen</th>
+            <th class="r">Posisi</th>
+            {#if other}<th class="r">vs BIB {other.bib}</th>{/if}
+            <th>Dibanding pelari setara</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each race.gates as g, i (i)}
+            {@const t = runner.t[i]}
+            {@const s = segByEnd.get(i)}
+            {@const prev = ranks.slice(0, i).findLast((x) => x !== null)}
+            <tr class:missing={t === null}>
+              <td>
+                <span class="gname">{g.name}</span>
+                <span class="faint km">{km(g.km)}</span>
+              </td>
+              <td class="r">{t === null ? '–' : clk(t)}</td>
+              <td class="r">{dur(t)}</td>
+              <td class="r">{s ? dur(s.time) : '–'}</td>
+              <td class="r">
+                {#if ranks[i] != null}
+                  {num(ranks[i] as number)}
+                  {#if prev != null && prev !== ranks[i]}
+                    {@const d = (prev as number) - (ranks[i] as number)}
+                    <span class="mv" class:up={d > 0}>{d > 0 ? '▲' : '▼'}{num(Math.abs(d))}</span>
+                  {/if}
+                {:else}–{/if}
+              </td>
+              {#if other}
+                {@const o = other.t[i]}
+                <td class="r">{t !== null && o !== null ? delta(t - o) : '–'}</td>
+              {/if}
+              <td><div class="cmp">
+                {#if s}
+                  {@const v = s.beat - 0.5}
+                  <div class="div" title="Median pelari setara {dur(s.peerMedian)} untuk segmen ini">
+                    <span class="mid"></span>
+                    <span
+                      class="fill"
+                      class:neg={v < 0}
+                      style:left={v >= 0 ? '50%' : `${50 + v * 100}%`}
+                      style:width="{Math.abs(v) * 100}%"></span>
+                  </div>
+                  <span class="ctext">lebih cepat dari {pct(s.beat)}</span>
+                {:else if t !== null && i > 0}
+                  <span class="faint">–</span>
+                {/if}
+              </div></td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+    <p class="note">
+      Waktu tempuh dihitung dari pistol start (gun time), sama dengan dasar klasemen resmi. Checkpoint tanpa catatan
+      waktu ditandai “–”; segmennya digabung dengan segmen berikutnya.
+    </p>
+  </section>
+
+  <section class="section">
+    <header>
+      <div>
+        <h2>Posisi sepanjang rute</h2>
+        <p class="lede">Posisi di antara semua pelari yang tercatat di checkpoint itu, termasuk yang kemudian berhenti.</p>
+      </div>
+      <form class="cmpform no-print" onsubmit={submitCompare}>
+        <input class="input" inputmode="numeric" placeholder="Bandingkan BIB" bind:value={compareQuery} />
+        <button class="btn ghost" type="submit">Bandingkan</button>
+        {#if compareBib}
+          <button class="btn ghost" type="button" onclick={() => ((compareBib = null), (compareQuery = ''))}>Hapus</button>
+        {/if}
+      </form>
+    </header>
+    {#if compareBib && !other}
+      <p class="note">BIB {compareBib} tidak ada di {race.cat}.</p>
+    {/if}
+    <RankChart
+      gates={race.gates.map((g) => g.name)}
+      field={race.gateTimes.map((t) => t.length)}
+      lines={[
+        { name: `BIB ${runner.bib}`, color: 'var(--s1)', ranks },
+        ...(other ? [{ name: `BIB ${other.bib}`, color: 'var(--s2)', ranks: ranksOf(other) }] : []),
+      ]}
+      caption="Posisi BIB {runner.bib} di setiap checkpoint" />
+  </section>
+
+  <section class="section">
+    <header>
+      <div>
+        <h2>Di antara semua finisher</h2>
+        <p class="lede">Sebaran waktu finish resmi {race.cat}, pria dan wanita.</p>
+      </div>
+    </header>
+    <Histogram
+      bins={hist.bins.map((b) => ({ x0: b.x0, x1: b.x1, values: [b.m, b.f] }))}
+      series={[
+        { name: 'Pria', color: 'var(--field)' },
+        { name: 'Wanita', color: 'var(--field-2)' },
+      ]}
+      markers={[
+        ...(runner.status === 'F' ? [{ x: runner.t[race.fin] as number, label: `BIB ${runner.bib}`, color: 'var(--s1)' }] : []),
+        ...(other && other.status === 'F' ? [{ x: other.t[race.fin] as number, label: `BIB ${other.bib}`, color: 'var(--s2)' }] : []),
+        ...(race.cot ? [{ x: race.cot[runner.sex], label: 'COT', dashed: true }] : []),
+      ]}
+      fmt={(s) => dur(s, false)}
+      tip={(b) => `${dur(b.x0, false)}–${dur(b.x1, false)} · ${b.values[0]} pria, ${b.values[1]} wanita`}
+      caption="Histogram waktu finish {race.cat}" />
+  </section>
+
+  <section class="section">
+    <header>
+      <div>
+        <h2>Teman seperjalanan</h2>
+        <p class="lede">
+          Pelari yang tercatat dalam selisih ≤ {tol} detik darimu di dua checkpoint berturut-turut atau lebih (garis
+          start tidak dihitung).
+        </p>
+      </div>
+    </header>
+    {#if mates.length}
+      <table class="data">
+        <thead>
+          <tr><th>BIB</th><th></th><th>Bersama dari</th><th class="r">Checkpoint</th><th class="r">Selisih terjauh</th><th></th></tr>
+        </thead>
+        <tbody>
+          {#each mates as m (m.runner.bib)}
+            <tr>
+              <td><a href={href('rapor', race.cat, m.runner.bib)}>{m.runner.bib}</a></td>
+              <td class="muted">{SEX_LABEL[m.runner.sex]}</td>
+              <td>{race.gates[m.from].name} → {race.gates[m.to].name}</td>
+              <td class="r">{m.gates}</td>
+              <td class="r">{m.maxGap} dtk</td>
+              <td class="r">
+                <button class="linkish" type="button" onclick={() => ((compareBib = m.runner.bib), (compareQuery = m.runner.bib))}>Bandingkan</button>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {:else}
+      <p class="muted">Tidak ada pelari yang terus berdekatan denganmu sepanjang dua checkpoint atau lebih.</p>
+    {/if}
+  </section>
+{:else if !bib}
+  <section class="section empty">
+    <p class="muted">
+      Belum tahu BIB-nya? Tekan <b>BIB acak</b> untuk melihat contoh rapor, atau buka
+      <a href={href('lomba', race.cat)}>Ringkasan lomba</a>.
+    </p>
+  </section>
+{/if}
+
+<style>
+  .intro {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 24px;
+    align-items: end;
+    padding: 18px 0 28px;
+  }
+
+  .search {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+  }
+
+  .search .input {
+    width: 150px;
+  }
+
+  @media (max-width: 760px) {
+    .intro {
+      grid-template-columns: 1fr;
+    }
+    .search {
+      flex-wrap: wrap;
+    }
+  }
+
+  .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    padding-bottom: 18px;
+  }
+
+  .who {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .bibno {
+    font: 600 40px/1 var(--cond);
+  }
+
+  .status {
+    font-size: 13px;
+    color: var(--neg);
+    font-weight: 500;
+  }
+
+  .status.ok {
+    color: var(--ink-2);
+  }
+
+  small {
+    font-size: 16px;
+    color: var(--ink-3);
+    font-weight: 500;
+  }
+
+  .highlights {
+    list-style: none;
+    margin: 0;
+    padding: 20px 0 24px;
+    display: grid;
+    gap: 8px;
+    max-width: 78ch;
+  }
+
+  .highlights li {
+    padding-left: 18px;
+    position: relative;
+  }
+
+  .highlights li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.62em;
+    width: 8px;
+    height: 2px;
+    background: var(--ink);
+  }
+
+  .splits .gname {
+    font-weight: 500;
+  }
+
+  .splits .km {
+    font-size: 12.5px;
+    margin-left: 6px;
+  }
+
+  .splits tr.missing td {
+    color: var(--ink-3);
+  }
+
+  .mv {
+    font-size: 11.5px;
+    color: var(--neg);
+    margin-left: 4px;
+  }
+
+  .mv.up {
+    color: var(--s1);
+  }
+
+  .cmp {
+    min-width: 240px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .div {
+    position: relative;
+    width: 110px;
+    height: 10px;
+    background: var(--field-2);
+    border-radius: 2px;
+    flex: none;
+  }
+
+  .div .mid {
+    position: absolute;
+    left: 50%;
+    top: -3px;
+    bottom: -3px;
+    width: 1px;
+    background: var(--ink-3);
+  }
+
+  .div .fill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: var(--s1);
+    border-radius: 2px;
+  }
+
+  .div .fill.neg {
+    background: var(--neg);
+  }
+
+  .ctext {
+    font-size: 13px;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+
+  .note {
+    margin-top: 12px;
+  }
+
+  .cmpform {
+    display: flex;
+    gap: 8px;
+  }
+
+  .cmpform .input {
+    width: 150px;
+  }
+
+  .linkish {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--ink-2);
+    text-decoration: underline;
+    cursor: pointer;
+    font-size: 13px;
+  }
+
+  .empty {
+    padding: 40px 0;
+  }
+</style>
