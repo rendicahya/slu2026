@@ -26,7 +26,7 @@ npm run build    # hasil di dist/
 
 ## Data
 
-`public/data/<KAT>.json` adalah snapshot ringkas (tanpa nama peserta) yang dibuat oleh
+`public/data/<KAT>.json` adalah snapshot ringkas (nama peserta ditampilkan dengan izin penyelenggara) yang dibuat oleh
 `scripts/build_data.py` dari API live result. Untuk membuat ulang:
 
 ```sh

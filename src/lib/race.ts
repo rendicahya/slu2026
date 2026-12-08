@@ -10,6 +10,9 @@ export interface Gate {
 
 export interface Runner {
   bib: string;
+  name: string;
+  /** Lowercased, accent-free name for searching. */
+  key: string;
   sex: Sex;
   status: Status;
   /** Seconds since the gun at each gate, null when not scanned. */
@@ -47,12 +50,14 @@ interface RawRace {
   gates: Gate[];
   cot: Record<Sex, number> | null;
   dns: Record<Sex, number>;
-  runners: [string, 0 | 1, Status, (number | null)[]][];
+  runners: [string, 0 | 1, Status, (number | null)[], string][];
 }
 
 export function parseRace(raw: RawRace): Race {
-  const runners: Runner[] = raw.runners.map(([bib, f, status, t]) => ({
+  const runners: Runner[] = raw.runners.map(([bib, f, status, t, name]) => ({
     bib,
+    name: name || `BIB ${bib}`,
+    key: fold(name ?? ''),
     sex: f ? 'f' : 'm',
     status,
     t,
@@ -81,6 +86,43 @@ export function parseRace(raw: RawRace): Race {
     gateTimes,
     fin,
   };
+}
+
+export function fold(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Runners whose name contains every word of the query (any order), or whose BIB starts
+ * with it. Whole-word matches rank above word starts, which rank above partial matches.
+ */
+export function findRunners(race: Race, query: string, limit = 8): Runner[] {
+  const q = fold(query);
+  if (!q) return [];
+  const words = q.split(' ');
+  const hits: { r: Runner; score: number }[] = [];
+  for (const r of race.runners) {
+    if (r.bib.startsWith(q)) {
+      hits.push({ r, score: r.bib === q ? 0 : 1 });
+      continue;
+    }
+    if (!words.every((w) => r.key.includes(w))) continue;
+    // Per query word: whole name word 0, start of a name word 1, inside a word 2.
+    const tokens = r.key.split(' ');
+    let score = 2;
+    for (const w of words) score += tokens.includes(w) ? 0 : tokens.some((t) => t.startsWith(w)) ? 1 : 2;
+    if (!r.key.startsWith(words[0])) score += 0.5;
+    hits.push({ r, score });
+  }
+  return hits
+    .sort((a, b) => a.score - b.score || a.r.name.localeCompare(b.r.name))
+    .slice(0, limit)
+    .map((h) => h.r);
 }
 
 const cache = new Map<string, Promise<Race>>();

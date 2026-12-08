@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseRace, type Race } from '../src/lib/race.ts';
+import { parseRace, findRunners, fold, type Race } from '../src/lib/race.ts';
 import { predict, plan, segments, companions, summary, officialRank, finishBins } from '../src/lib/stats.ts';
 import { dur, clock, parseHM, delta } from '../src/lib/format.ts';
 
@@ -84,4 +84,18 @@ test('segments and companions are well-formed', () => {
 test('histogram bins hold every finisher', () => {
   const { bins } = finishBins(k50);
   assert.equal(bins.reduce((a, b) => a + b.m + b.f, 0), 759);
+});
+
+test('names are present and searchable', () => {
+  assert.ok(k50.runners.every((r) => r.name.trim().length > 0));
+  assert.equal(fold('  Ánna   BUDI '), 'anna budi');
+  const w = k50.byBib.get('5001')!;
+  assert.equal(w.name, 'Putra Julio Ekdo Badayu');
+  assert.equal(findRunners(k50, 'badayu JULIO')[0].bib, '5001');
+  assert.equal(findRunners(k50, '5001')[0].bib, '5001');
+  assert.equal(findRunners(k50, 'zzzzqx').length, 0);
+  // A whole-word match ranks above a name where it is only part of a word.
+  const budi = findRunners(k50, 'budi', 50).map((r) => r.key);
+  assert.ok(budi[0].startsWith('budi '));
+  assert.ok(budi.indexOf('budi santoso') < budi.indexOf('arip budianto'));
 });

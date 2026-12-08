@@ -1,4 +1,5 @@
 """Build the compact race snapshots served by the app (public/data/<CAT>.json).
+Participant names are included with the organizer's permission.
 
 Usage:
     python -I scripts/build_data.py [--fetch]
@@ -61,6 +62,14 @@ CATS = {
         cot={'m': 35 * 3600, 'f': 35 * 3600}),
 }
 STATUS = {'Finish': 'F', 'DNF': 'D', 'Over-COT': 'O', 'Run': 'R', None: 'R'}
+
+
+def clean_name(s):
+    """Collapse spacing and fix shouting/lowercase words: 'putra  JULIO' -> 'Putra Julio'.
+    Words typed in mixed case (McD, S.Pd) are kept as entered."""
+    words = (s or '').split()
+    return ' '.join('-'.join(p[:1].upper() + p[1:].lower() for p in w.split('-'))
+                    if w.isupper() or w.islower() else w for w in words)
 
 
 def ts(s):
@@ -141,7 +150,7 @@ def build(cat):
         if status == 'F' and t[-1] is None:
             status = 'R'
         runners.append([p['bib'], 1 if p['gender'] == 'f' else 0, status,
-                        [None if x is None else round(x) for x in t]])
+                        [None if x is None else round(x) for x in t], clean_name(p['name'])])
     runners.sort(key=lambda r: (r[2] != 'F', r[3][-1] if r[3][-1] is not None else 0))
     out = {
         'cat': cat,

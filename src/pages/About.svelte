@@ -25,8 +25,8 @@
       WIB. Situs ini tidak memanggil server penyelenggara saat dibuka.
     </p>
     <p>
-      Nama peserta tidak disimpan. Pelari dicari lewat nomor BIB, dan hanya jenis kelamin, status, serta jam lewat
-      checkpoint yang dipakai.
+      Nama peserta ditampilkan dengan izin penyelenggara, dirapikan hanya dari segi spasi dan huruf besar-kecil.
+      Selain nama, yang dipakai hanya nomor BIB, jenis kelamin, status, dan jam lewat checkpoint.
     </p>
   </section>
 

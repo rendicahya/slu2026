@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CATEGORIES, loadRace, type Category, type Race, type Runner } from '../lib/race';
+  import { CATEGORIES, loadRace, findRunners, type Category, type Race, type Runner } from '../lib/race';
   import { router, href } from '../lib/router.svelte';
   import { dur, clock, delta, pct, num, km, STATUS_LABEL, SEX_LABEL, multiDay } from '../lib/format';
   import {
@@ -44,10 +44,68 @@
     });
   });
 
+  // Name search runs over every category; the other files load on the first keystroke.
+  let others = $state.raw<Race[] | null>(null);
+  let open = $state(false);
+  let active = $state(0);
+  const isBib = (q: string) => /^\d+$/.test(q);
+
+  $effect(() => {
+    if (open && query.trim().length >= 2 && others === null) {
+      others = [];
+      Promise.all(CATEGORIES.map((c) => loadRace(c).catch(() => null))).then(
+        (rs) => (others = rs.filter((r): r is Race => !!r)),
+      );
+    }
+  });
+
+  const suggestions = $derived.by(() => {
+    const q = query.trim();
+    if (q.length < 2 || q === bib) return [];
+    const races = [race, ...(others ?? []).filter((r) => r.cat !== race.cat)];
+    const out: { cat: Category; r: Runner }[] = [];
+    for (const rc of races) {
+      for (const r of findRunners(rc, q, rc === race ? 8 : 4)) out.push({ cat: rc.cat, r });
+    }
+    return out.slice(0, 10);
+  });
+
+  $effect(() => {
+    void suggestions;
+    active = 0;
+  });
+
+  function pick(s: { cat: Category; r: Runner }) {
+    open = false;
+    router.go('rapor', s.cat, s.r.bib);
+  }
+
   function submit(e: SubmitEvent) {
     e.preventDefault();
-    const b = query.trim().replace(/^0+(?=\d)/, '');
-    if (b) router.go('rapor', race.cat, b);
+    const q = query.trim();
+    if (!q) return;
+    open = false;
+    if (isBib(q)) router.go('rapor', race.cat, q.replace(/^0+(?=\d)/, ''));
+    else if (suggestions[active]) pick(suggestions[active]);
+  }
+
+  function keys(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      open = false;
+      return;
+    }
+    if (!suggestions.length) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (open) active = (active + 1) % suggestions.length;
+      open = true;
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      active = (active - 1 + suggestions.length) % suggestions.length;
+    } else if (e.key === 'Enter' && open && !isBib(query.trim())) {
+      e.preventDefault();
+      pick(suggestions[active]);
+    }
   }
 
   function random() {
@@ -139,17 +197,48 @@
   <div>
     <h1>Rapor pelari</h1>
     <p class="lede">
-      Masukkan nomor BIB untuk melihat split, posisi di setiap checkpoint, dan bagaimana tiap segmen dibandingkan
+      Cari nama atau nomor BIB untuk melihat split, posisi di setiap checkpoint, dan bagaimana tiap segmen dibandingkan
       dengan pelari yang tiba di titik yang sama pada jam yang sama.
     </p>
   </div>
   <form class="search" onsubmit={submit}>
-    <label class="field">
-      <span class="label">Nomor BIB · {race.cat}</span>
-      <input class="input" inputmode="numeric" autocomplete="off" placeholder="mis. 1234" bind:value={query} />
-    </label>
+    <div class="field combo">
+      <label class="label" for="runner-q">Nama atau BIB</label>
+      <input
+        id="runner-q"
+        class="input"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="mis. Budi atau 1234"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={open && suggestions.length > 0}
+        aria-controls="runner-list"
+        aria-activedescendant={open && suggestions.length ? `opt-${active}` : undefined}
+        bind:value={query}
+        oninput={() => (open = true)}
+        onfocus={() => (open = true)}
+        onblur={() => (open = false)}
+        onkeydown={keys} />
+      {#if open && suggestions.length}
+        <ul class="suggest" id="runner-list" role="listbox">
+          {#each suggestions as s, i (s.cat + s.r.bib)}
+            <li
+              id="opt-{i}"
+              role="option"
+              aria-selected={i === active}
+              class:active={i === active}
+              onmousedown={(e) => (e.preventDefault(), pick(s))}
+              onmouseenter={() => (active = i)}>
+              <span class="sname">{s.r.name}</span>
+              <span class="smeta">{s.cat} · BIB {s.r.bib}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
     <button class="btn" type="submit">Lihat rapor</button>
-    <button class="btn ghost" type="button" onclick={random}>BIB acak</button>
+    <button class="btn ghost" type="button" onclick={random}>Pelari acak</button>
   </form>
 </section>
 
@@ -170,8 +259,8 @@
 {#if runner}
   <section class="section head">
     <div class="who">
-      <span class="label">{race.cat} · {SEX_LABEL[runner.sex]}</span>
-      <h2 class="bibno">BIB {runner.bib}</h2>
+      <span class="label">BIB {runner.bib} · {race.cat} · {SEX_LABEL[runner.sex]}</span>
+      <h2 class="bibno">{runner.name}</h2>
       <span class="status" class:ok={runner.status === 'F'}>{STATUS_LABEL[runner.status]}</span>
     </div>
     <button class="btn ghost no-print" type="button" onclick={copyLink}>{copied ? 'Tautan disalin' : 'Salin tautan'}</button>
@@ -330,8 +419,8 @@
       gates={race.gates.map((g) => g.name)}
       field={race.gateTimes.map((t) => t.length)}
       lines={[
-        { name: `BIB ${runner.bib}`, color: 'var(--s1)', ranks },
-        ...(other ? [{ name: `BIB ${other.bib}`, color: 'var(--s2)', ranks: ranksOf(other) }] : []),
+        { name: runner.name, color: 'var(--s1)', ranks },
+        ...(other ? [{ name: other.name, color: 'var(--s2)', ranks: ranksOf(other) }] : []),
       ]}
       caption="Posisi BIB {runner.bib} di setiap checkpoint" />
   </section>
@@ -372,13 +461,13 @@
     {#if mates.length}
       <div class="scroll-x"><table class="data">
         <thead>
-          <tr><th>BIB</th><th></th><th>Bersama dari</th><th class="r">Checkpoint</th><th class="r">Selisih terjauh</th><th></th></tr>
+          <tr><th>Pelari</th><th>BIB</th><th>Bersama dari</th><th class="r">Checkpoint</th><th class="r">Selisih terjauh</th><th></th></tr>
         </thead>
         <tbody>
           {#each mates as m (m.runner.bib)}
             <tr>
-              <td><a href={href('rapor', race.cat, m.runner.bib)}>{m.runner.bib}</a></td>
-              <td class="muted">{SEX_LABEL[m.runner.sex]}</td>
+              <td><a href={href('rapor', race.cat, m.runner.bib)}>{m.runner.name}</a></td>
+              <td class="muted">{m.runner.bib}</td>
               <td>{race.gates[m.from].name} → {race.gates[m.to].name}</td>
               <td class="r">{m.gates}</td>
               <td class="r">{m.maxGap} dtk</td>
@@ -396,7 +485,7 @@
 {:else if !bib}
   <section class="section empty">
     <p class="muted">
-      Belum tahu BIB-nya? Tekan <b>BIB acak</b> untuk melihat contoh rapor, atau buka
+      Belum tahu BIB-nya? Tekan <b>Pelari acak</b> untuk melihat contoh rapor, atau buka
       <a href={href('lomba', race.cat)}>Ringkasan lomba</a>.
     </p>
   </section>
@@ -418,7 +507,54 @@
   }
 
   .search .input {
-    width: 150px;
+    width: 240px;
+  }
+
+  .combo {
+    position: relative;
+  }
+
+  .suggest {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 20;
+    min-width: 100%;
+    width: max-content;
+    max-width: min(420px, calc(100vw - 32px));
+    margin: 4px 0 0;
+    padding: 4px 0;
+    list-style: none;
+    background: var(--surface);
+    border: 1px solid var(--line-2);
+    border-radius: 4px;
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
+  }
+
+  .suggest li {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    padding: 9px 12px;
+    cursor: pointer;
+  }
+
+  .suggest li.active {
+    background: var(--field-2);
+  }
+
+  .sname {
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .smeta {
+    font-size: 12.5px;
+    color: var(--ink-3);
+    white-space: nowrap;
   }
 
   @media (max-width: 760px) {
@@ -445,7 +581,23 @@
   }
 
   .bibno {
-    font: 600 40px/1 var(--cond);
+    font: 600 40px/1.05 var(--cond);
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 640px) {
+    .bibno {
+      font-size: 30px;
+    }
+    .search .combo {
+      flex: 1 1 100%;
+    }
+    .search .input {
+      width: 100%;
+    }
+    .head {
+      flex-wrap: wrap;
+    }
   }
 
   .status {

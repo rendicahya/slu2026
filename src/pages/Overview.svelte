@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Race, Sex } from '../lib/race';
+  import { fold, type Race, type Sex } from '../lib/race';
   import { href } from '../lib/router.svelte';
   import { dur, pct, num, km, SEX_LABEL, STATUS_LABEL } from '../lib/format';
   import { summary, finishBins, chipTime } from '../lib/stats';
@@ -15,12 +15,20 @@
   let sex = $state<Sex | ''>('');
   let page = $state(0);
   const PER = 50;
+  let q = $state('');
   $effect(() => {
     void race;
     void sex;
+    void q;
     page = 0;
   });
-  const list = $derived(race.finishers.filter((r) => !sex || r.sex === sex));
+  // Position stays the overall (or per-sex) rank when the list is narrowed by name.
+  const list = $derived.by(() => {
+    const ranked = race.finishers.filter((r) => !sex || r.sex === sex).map((r, i) => ({ r, pos: i + 1 }));
+    const words = fold(q).split(' ').filter(Boolean);
+    if (!words.length) return ranked;
+    return ranked.filter(({ r }) => words.every((w) => r.key.includes(w) || r.bib.startsWith(w)));
+  });
   const pages = $derived(Math.ceil(list.length / PER));
   const shown = $derived(list.slice(page * PER, page * PER + PER));
   const dnf = $derived(race.runners.filter((r) => r.status !== 'F'));
@@ -135,12 +143,15 @@
   <header>
     <div>
       <h2>Klasemen finisher</h2>
-      <p class="lede">Urut menurut gun time. Klik BIB untuk membuka rapornya.</p>
+      <p class="lede">Urut menurut gun time. Klik nama untuk membuka rapornya.</p>
     </div>
-    <div class="seg" role="group" aria-label="Filter jenis kelamin">
-      <button type="button" aria-pressed={sex === ''} onclick={() => (sex = '')}>Semua</button>
-      <button type="button" aria-pressed={sex === 'm'} onclick={() => (sex = 'm')}>Pria</button>
-      <button type="button" aria-pressed={sex === 'f'} onclick={() => (sex = 'f')}>Wanita</button>
+    <div class="filters">
+      <input class="input" type="search" placeholder="Cari nama atau BIB" aria-label="Cari nama atau BIB" bind:value={q} />
+      <div class="seg" role="group" aria-label="Filter jenis kelamin">
+        <button type="button" aria-pressed={sex === ''} onclick={() => (sex = '')}>Semua</button>
+        <button type="button" aria-pressed={sex === 'm'} onclick={() => (sex = 'm')}>Pria</button>
+        <button type="button" aria-pressed={sex === 'f'} onclick={() => (sex = 'f')}>Wanita</button>
+      </div>
     </div>
   </header>
   <div class="scroll-x">
@@ -148,18 +159,23 @@
       <thead>
         <tr>
           <th class="r">#</th>
-          <th>BIB</th>
-          <th></th>
+          <th>Nama</th>
+          <th class="r wide">BIB</th>
+          <th class="wide"></th>
           <th class="r">Gun time</th>
           <th class="r">Chip time</th>
         </tr>
       </thead>
       <tbody>
-        {#each shown as r, k (r.bib)}
+        {#each shown as { r, pos } (r.bib)}
           <tr>
-            <td class="r faint">{page * PER + k + 1}</td>
-            <td><a href={href('rapor', race.cat, r.bib)}>{r.bib}</a></td>
-            <td class="muted">{SEX_LABEL[r.sex]}</td>
+            <td class="r faint">{pos}</td>
+            <td class="nm">
+              <a href={href('rapor', race.cat, r.bib)}>{r.name}</a>
+              <span class="narrow">BIB {r.bib} · {SEX_LABEL[r.sex]}</span>
+            </td>
+            <td class="r muted wide">{r.bib}</td>
+            <td class="muted wide">{SEX_LABEL[r.sex]}</td>
             <td class="r">{dur(r.t[race.fin])}</td>
             <td class="r muted">{dur(chipTime(race, r))}</td>
           </tr>
@@ -167,6 +183,9 @@
       </tbody>
     </table>
   </div>
+  {#if !list.length}
+    <p class="muted empty">Tidak ada finisher yang cocok dengan “{q}”.</p>
+  {/if}
   {#if pages > 1}
     <div class="pager">
       <button class="btn ghost" type="button" disabled={page === 0} onclick={() => page--}>Sebelumnya</button>
@@ -227,7 +246,49 @@
     white-space: nowrap;
   }
 
+  .filters {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .filters .input {
+    width: 220px;
+    height: 34px;
+  }
+
+  .nm {
+    min-width: 180px;
+  }
+
+  .narrow {
+    display: none;
+  }
+
+  .empty {
+    padding: 16px 0;
+  }
+
   @media (max-width: 640px) {
+    .filters,
+    .filters .input {
+      width: 100%;
+    }
+    .filters .input {
+      height: 44px;
+    }
+    .nm {
+      min-width: 0;
+    }
+    .wide {
+      display: none;
+    }
+    .narrow {
+      display: block;
+      font-size: 12px;
+      color: var(--ink-3);
+    }
     .barcell {
       min-width: 150px;
     }
