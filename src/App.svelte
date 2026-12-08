@@ -4,6 +4,7 @@
   import { gunLabel } from './lib/format';
   import { theme } from './lib/theme.svelte';
   import Report from './pages/Report.svelte';
+  import Replay from './pages/Replay.svelte';
   import Predict from './pages/Predict.svelte';
   import Planner from './pages/Planner.svelte';
   import Overview from './pages/Overview.svelte';
@@ -11,6 +12,7 @@
 
   const NAV: { page: Page; label: string; short: string }[] = [
     { page: 'rapor', label: 'Rapor pelari', short: 'Rapor' },
+    { page: 'replay', label: 'Replay lomba', short: 'Replay' },
     { page: 'prediksi', label: 'Prediksi', short: 'Prediksi' },
     { page: 'rencana', label: 'Rencana split', short: 'Rencana' },
     { page: 'lomba', label: 'Ringkasan lomba', short: 'Ringkasan' },
@@ -101,6 +103,8 @@
     </p>
     {#if route.page === 'rapor'}
       <Report {race} bib={route.bib} />
+    {:else if route.page === 'replay'}
+      <Replay {race} bib={route.bib} />
     {:else if route.page === 'prediksi'}
       <Predict {race} />
     {:else if route.page === 'rencana'}

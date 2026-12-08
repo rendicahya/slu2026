@@ -20,6 +20,7 @@
   import type { Segment } from '../lib/stats';
   import { loadRoute, positionAt, timeAtKm, pointAtKm, type Route, type Position } from '../lib/route';
   import { dur, num, pct, km as kmLabel } from '../lib/format';
+  import { loadLeaflet, baseMap } from '../lib/basemap';
 
   interface Props {
     race: Race;
@@ -115,9 +116,7 @@
 
   $effect(() => {
     if (!mapEl || L) return;
-    Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]).then(([mod]) => {
-      L = ((mod as unknown as { default?: typeof Leaflet }).default ?? mod) as typeof Leaflet;
-    });
+    loadLeaflet().then((mod) => (L = mod));
   });
 
   onDestroy(() => map?.remove());
@@ -129,22 +128,7 @@
     if (!L || !mapEl || !route) return;
     const r = route;
     let m = untrack(() => map);
-    if (!m) {
-      m = L.map(mapEl, { scrollWheelZoom: false, zoomSnap: 0.25 });
-      const topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
-        maxZoom: 17,
-        subdomains: 'abc',
-        attribution:
-          'Peta: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, SRTM · Gaya: © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)',
-      });
-      const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      });
-      topo.addTo(m);
-      L.control.layers({ Topografi: topo, Jalan: osm }, undefined, { position: 'topright' }).addTo(m);
-      L.control.scale({ imperial: false }).addTo(m);
-    }
+    m ??= baseMap(L, mapEl);
     staticLayer?.remove();
     const all = r.lat.map((_, i) => ll(r, i));
     staticLayer = L.layerGroup([
@@ -653,29 +637,6 @@
     fill: none;
   }
 
-  :global(.rt-case) {
-    stroke: var(--surface);
-    stroke-width: 9;
-    stroke-opacity: 0.85;
-    stroke-linejoin: round;
-    fill: none;
-  }
-
-  :global(.rt-base) {
-    stroke: var(--ink-2);
-    stroke-width: 2;
-    stroke-dasharray: 4 4;
-    stroke-opacity: 1;
-    fill: none;
-  }
-
-  :global(.rt-gate) {
-    stroke: var(--ink);
-    stroke-width: 2;
-    fill: var(--surface);
-    fill-opacity: 1;
-  }
-
   :global(.rt-me) {
     stroke: var(--surface);
     stroke-width: 3;
@@ -690,49 +651,4 @@
     fill-opacity: 1;
   }
 
-  :global(.leaflet-tooltip.rt-tip) {
-    background: var(--ink);
-    color: var(--bg);
-    border: 0;
-    border-radius: 3px;
-    font: 400 12.5px/1.4 var(--sans);
-    box-shadow: none;
-  }
-
-  :global(.leaflet-tooltip-top.rt-tip::before) {
-    border-top-color: var(--ink);
-  }
-
-  :global(.leaflet-tooltip-bottom.rt-tip::before) {
-    border-bottom-color: var(--ink);
-  }
-
-  :global(.leaflet-tooltip-left.rt-tip::before) {
-    border-left-color: var(--ink);
-  }
-
-  :global(.leaflet-tooltip-right.rt-tip::before) {
-    border-right-color: var(--ink);
-  }
-
-  /* Dark theme: darken the map tiles only; the route keeps its colours. */
-  :global(:root[data-theme='dark'] .leaflet-tile-pane) {
-    filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
-  }
-
-  :global(:root[data-theme='dark'] .leaflet-container) {
-    background: #1e2024;
-  }
-
-  :global(:root[data-theme='dark'] .leaflet-bar a),
-  :global(:root[data-theme='dark'] .leaflet-control-layers),
-  :global(:root[data-theme='dark'] .leaflet-control-attribution) {
-    background: var(--surface);
-    color: var(--ink-2);
-    border-color: var(--line-2);
-  }
-
-  :global(:root[data-theme='dark'] .leaflet-control-attribution a) {
-    color: var(--ink);
-  }
 </style>

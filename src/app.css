@@ -512,6 +512,76 @@ table.data tr:last-child td {
   z-index: 5;
 }
 
+/* Route maps (Leaflet draws outside the components) */
+.rt-case {
+  stroke: var(--surface);
+  stroke-width: 9;
+  stroke-opacity: 0.85;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.rt-base {
+  stroke: var(--ink-2);
+  stroke-width: 2;
+  stroke-dasharray: 4 4;
+  stroke-opacity: 1;
+  fill: none;
+}
+
+.rt-gate {
+  stroke: var(--ink);
+  stroke-width: 2;
+  fill: var(--surface);
+  fill-opacity: 1;
+}
+
+.leaflet-tooltip.rt-tip {
+  background: var(--ink);
+  color: var(--bg);
+  border: 0;
+  border-radius: 3px;
+  font: 400 12.5px/1.4 var(--sans);
+  box-shadow: none;
+}
+
+.leaflet-tooltip-top.rt-tip::before {
+  border-top-color: var(--ink);
+}
+
+.leaflet-tooltip-bottom.rt-tip::before {
+  border-bottom-color: var(--ink);
+}
+
+.leaflet-tooltip-left.rt-tip::before {
+  border-left-color: var(--ink);
+}
+
+.leaflet-tooltip-right.rt-tip::before {
+  border-right-color: var(--ink);
+}
+
+/* Dark theme: darken the map tiles only; the route keeps its colours. */
+:root[data-theme='dark'] .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
+}
+
+:root[data-theme='dark'] .leaflet-container {
+  background: #1e2024;
+}
+
+:root[data-theme='dark'] .leaflet-bar a,
+:root[data-theme='dark'] .leaflet-control-layers,
+:root[data-theme='dark'] .leaflet-control-attribution {
+  background: var(--surface);
+  color: var(--ink-2);
+  border-color: var(--line-2);
+}
+
+:root[data-theme='dark'] .leaflet-control-attribution a {
+  color: var(--ink);
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

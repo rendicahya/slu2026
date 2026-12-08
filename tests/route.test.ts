@@ -2,7 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseRace, CATEGORIES } from '../src/lib/race.ts';
-import { parseRoute, positionAt, pointAtKm, timeAtKm, type Route } from '../src/lib/route.ts';
+import {
+  parseRoute,
+  positionAt,
+  pointAtKm,
+  pointAtEffort,
+  timeAtKm,
+  trackOf,
+  trackAt,
+  standings,
+  type Route,
+} from '../src/lib/route.ts';
 
 const json = (p: string) => JSON.parse(readFileSync(new URL(`../public/data/${p}`, import.meta.url), 'utf8'));
 const route = (cat: string): Route => parseRoute(json(`routes/${cat}.json`));
@@ -81,4 +91,38 @@ test('non-finishers stop at their last scan; timeAtKm inverts positionAt', () =>
   const km = positionAt(r, runner, t, true).km;
   assert.ok(Math.abs(timeAtKm(r, runner, km)! - t) < 5);
   assert.ok(Math.abs(pointAtKm(r, km).km - km) < 1e-9);
+});
+
+test('replay tracks agree with positionAt for every runner', () => {
+  for (const cat of ['7K', '50K', '120K']) {
+    const race = parseRace(json(`${cat}.json`));
+    const r = route(cat);
+    for (const runner of race.runners.slice(0, 200)) {
+      const tr = trackOf(r, runner);
+      for (const t of [-60, 0, 1800, 3 * 3600, 9 * 3600, 30 * 3600, 1e9]) {
+        const s = trackAt(tr, t);
+        const p = positionAt(r, runner, t, tr.finishes);
+        assert.equal(s.phase, p.phase, `${cat} ${runner.bib} t=${t}`);
+        assert.ok(Math.abs(pointAtEffort(r, s.e).km - p.km) < 1e-6, `${cat} ${runner.bib} t=${t}`);
+      }
+    }
+  }
+});
+
+test('the live order at the end is the official finish order, without non-finishers', () => {
+  const race = parseRace(json('50K.json'));
+  const r = route('50K');
+  const tracks = race.runners.map((x) => trackOf(r, x));
+  const end = standings(tracks, tracks.map((tr) => trackAt(tr, 1e9)));
+  const done = end.filter((s) => s.state.phase === 'finished').map((s) => s.track.runner.bib);
+  const official = race.runners
+    .filter((x) => x.t[race.fin] !== null)
+    .sort((a, b) => (a.t[race.fin] as number) - (b.t[race.fin] as number))
+    .map((x) => x.bib);
+  assert.deepEqual(done, official);
+  assert.ok(end.every((s) => s.state.phase === 'finished' || s.state.phase === 'before'));
+  // mid-race, everyone on course is ordered by progress
+  const mid = standings(tracks, tracks.map((tr) => trackAt(tr, 5 * 3600)));
+  const moving = mid.filter((s) => s.state.phase === 'moving');
+  for (let i = 1; i < moving.length; i++) assert.ok(moving[i - 1].state.e >= moving[i].state.e);
 });

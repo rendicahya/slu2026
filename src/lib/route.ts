@@ -140,6 +140,82 @@ export function positionAt(route: Route, r: Runner, t: number, finished: boolean
   return { ...p, phase: 'moving', gate, next: b.gate };
 }
 
+/** The point at an effort-distance along the track. */
+export function pointAtEffort(route: Route, effort: number): Point {
+  return pointOn(route, route.effort, effort);
+}
+
+/**
+ * A runner's scans prepared for replaying the whole field: the same model as positionAt,
+ * without re-reading the splits on every frame.
+ */
+export interface Track {
+  runner: Runner;
+  /** Scanned gates, in order (a missing start scan is the gun). */
+  gates: number[];
+  /** Seconds since the gun at each of those gates. */
+  ts: number[];
+  /** Effort-distance at each of those gates. */
+  es: number[];
+  /** Whether the last scan is the finish line. */
+  finishes: boolean;
+}
+
+export function trackOf(route: Route, r: Runner): Track {
+  const known = scans(r);
+  return {
+    runner: r,
+    gates: known.map((k) => k.gate),
+    ts: known.map((k) => k.t),
+    es: known.map((k) => route.effort[route.gates[k.gate]]),
+    finishes: known[known.length - 1].gate === route.gates.length - 1,
+  };
+}
+
+export interface TrackState {
+  phase: Phase;
+  /** Effort-distance along the track. */
+  e: number;
+  /** Next scanned gate while moving, else null. */
+  next: number | null;
+}
+
+/** Where a track is at time t; agrees with positionAt (finished = reached the finish line). */
+export function trackAt(tr: Track, t: number): TrackState {
+  const { ts, es } = tr;
+  const n = ts.length - 1;
+  if (t <= ts[0]) return { phase: 'before', e: es[0], next: tr.gates[0] };
+  if (t >= ts[n]) return { phase: tr.finishes ? 'finished' : 'stopped', e: es[n], next: null };
+  let k = 0;
+  while (ts[k + 1] <= t) k++;
+  const f = (t - ts[k]) / (ts[k + 1] - ts[k]);
+  return { phase: 'moving', e: es[k] + f * (es[k + 1] - es[k]), next: tr.gates[k + 1] };
+}
+
+export interface Standing {
+  track: Track;
+  state: TrackState;
+}
+
+/**
+ * The live order at time t: finishers by finish time, then everyone still on course by how
+ * far along they are. Runners past their last scan without finishing have left the race.
+ */
+export function standings(tracks: Track[], states: TrackState[]): Standing[] {
+  const out: Standing[] = [];
+  tracks.forEach((track, i) => {
+    if (states[i].phase !== 'stopped') out.push({ track, state: states[i] });
+  });
+  const fin = (s: Standing) => s.track.ts[s.track.ts.length - 1];
+  return out.sort((a, b) => {
+    const fa = a.state.phase === 'finished';
+    const fb = b.state.phase === 'finished';
+    if (fa !== fb) return fa ? -1 : 1;
+    if (fa) return fin(a) - fin(b);
+    return b.state.e - a.state.e;
+  });
+}
+
 /** Time (seconds since the gun) when the runner was estimated to be at a given km, or null. */
 export function timeAtKm(route: Route, r: Runner, km: number): number | null {
   const target = pointOn(route, route.km, km);

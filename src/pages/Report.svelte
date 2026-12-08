@@ -329,7 +329,8 @@
         <h2>Peta perjalanan</h2>
         <p class="lede">
           Rute {race.cat} dengan jejak larimu. Warna tiap ruas membandingkan waktu tempuhmu dengan pelari yang tiba di
-          checkpoint sebelumnya pada jam yang sama. Tekan putar untuk mengulang perjalanan dari pistol start.
+          checkpoint sebelumnya pada jam yang sama. Tekan putar untuk mengulang perjalanan dari pistol start, atau
+          <a href={href('replay', race.cat, runner.bib)}>lihat di tengah semua pelari {race.cat}</a>.
         </p>
       </div>
     </header>
