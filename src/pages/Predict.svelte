@@ -220,7 +220,7 @@
 
   input[type='range'] {
     width: 100%;
-    accent-color: var(--ink);
+    accent-color: var(--accent-strong);
     height: 40px;
     margin: 0;
   }

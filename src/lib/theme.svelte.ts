@@ -16,7 +16,7 @@ function apply(t: Theme) {
   document.documentElement.dataset.theme = t;
   document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute(
     'content',
-    t === 'dark' ? '#1b1d21' : '#ffffff',
+    t === 'dark' ? '#0a0a09' : '#111110',
   );
 }
 

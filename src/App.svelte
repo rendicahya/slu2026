@@ -38,10 +38,11 @@
 <header class="top">
   <div class="wrap bar">
     <a class="brand" href={href('rapor', route.cat)}>
-      <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true">
-        <path d="M2 26 L12 9 L17 17 L21 12 L30 26 Z" fill="currentColor" />
+      <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="var(--accent)" />
+        <path d="M4 25 L13 10 L17.5 17 L20.5 13 L28 25 Z" fill="var(--on-accent)" />
       </svg>
-      <span><b>Lawu Splits</b>&nbsp;<span class="faint">· SLU 2026</span></span>
+      <span class="word"><b>Lawu Splits</b><span class="yr">SLU 2026</span></span>
     </a>
     <div class="cats" role="group" aria-label="Kategori">
       <span class="label">Kategori</span>
@@ -121,11 +122,20 @@
 
 <style>
   .top {
-    background: var(--surface);
-    border-bottom: 1px solid var(--line);
+    background: var(--mast);
+    color: var(--mast-ink);
+    border-bottom: 4px solid var(--accent);
     position: sticky;
     top: 0;
     z-index: 10;
+    /* Controls in the masthead read the masthead's inks */
+    --ink: var(--mast-ink);
+    --ink-2: var(--mast-ink-2);
+    --ink-3: #77736a;
+    --line: var(--mast-line);
+    --line-2: var(--mast-line);
+    --surface: var(--mast-2);
+    --focus: var(--accent);
   }
 
   .bar {
@@ -146,8 +156,30 @@
     font-size: 16px;
   }
 
-  .brand b {
+  .brand svg {
+    flex: none;
+  }
+
+  .word {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-family: var(--display);
+    text-transform: uppercase;
+    line-height: 1;
+  }
+
+  .word b {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+
+  .yr {
+    font-size: 15px;
     font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--accent);
   }
 
   .cats {
@@ -177,8 +209,12 @@
   }
 
   .tabs a[aria-current='page'] {
-    color: var(--ink);
-    border-bottom-color: var(--ink);
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  .tabs a {
+    border-bottom-width: 3px;
   }
 
   .meta {
@@ -194,7 +230,7 @@
     padding-top: 28px;
     padding-bottom: 40px;
     margin-top: 32px;
-    border-top: 1px solid var(--line);
+    border-top: 4px solid var(--accent);
     font-size: 13px;
     color: var(--ink-3);
   }
@@ -216,7 +252,7 @@
   }
 
   .theme:hover {
-    color: var(--ink);
+    color: var(--accent);
     border-color: var(--ink-3);
   }
 

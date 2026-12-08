@@ -601,7 +601,8 @@
   }
 
   .bibno {
-    font: 600 40px/1.05 var(--cond);
+    font: 700 46px/1 var(--display);
+    text-transform: uppercase;
     overflow-wrap: anywhere;
   }
 
@@ -655,9 +656,9 @@
     position: absolute;
     left: 0;
     top: 0.62em;
-    width: 8px;
-    height: 2px;
-    background: var(--ink);
+    width: 9px;
+    height: 3px;
+    background: var(--accent-strong);
   }
 
   .splits tr.missing td {

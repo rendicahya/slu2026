@@ -3,45 +3,67 @@
 @import '@fontsource/ibm-plex-sans/600.css';
 @import '@fontsource/ibm-plex-sans-condensed/500.css';
 @import '@fontsource/ibm-plex-sans-condensed/600.css';
+@import '@fontsource/barlow-condensed/latin-600.css';
+@import '@fontsource/barlow-condensed/latin-700.css';
 
 :root {
   color-scheme: light;
-  --bg: #f6f5f2;
+  --bg: #f6f4ee;
   --surface: #ffffff;
-  --ink: #17191d;
-  --ink-2: #555b64;
-  --ink-3: #8a9099;
-  --line: #e2e0db;
-  --line-2: #cfccc5;
-  --field: #c9ccd1;
-  --field-2: #e6e7ea;
+  --ink: #161512;
+  --ink-2: #57544c;
+  --ink-3: #8b877c;
+  --line: #e5e1d6;
+  --line-2: #d1ccbf;
+  --field: #cbc7bc;
+  --field-2: #ebe8e0;
   --s1: #257de0;
   --s2: #f47230;
   --neg: #ec4647;
-  --focus: #257de0;
-  --hi: #fff4d6;
+  /* Brand yellow, as on the race posters. Text never sits in it on a light surface:
+     yellow carries fills, with --on-accent text; --accent-ink is the readable variant. */
+  --accent: #f5cd47;
+  --accent-strong: #e8b923;
+  --accent-ink: #8a6a00;
+  --on-accent: #161512;
+  --focus: #a67c00;
+  --hi: #fcefc2;
+  /* The masthead stays black in both themes */
+  --mast: #111110;
+  --mast-2: #1d1c1a;
+  --mast-ink: #f3f1ea;
+  --mast-ink-2: #a9a59a;
+  --mast-line: #34322d;
 
   --sans: 'IBM Plex Sans', system-ui, sans-serif;
   --cond: 'IBM Plex Sans Condensed', 'IBM Plex Sans', system-ui, sans-serif;
+  --display: 'Barlow Condensed', 'IBM Plex Sans Condensed', system-ui, sans-serif;
 }
 
 /* Theme is chosen in index.html before first paint (saved choice, else the system setting). */
 :root[data-theme='dark'] {
   color-scheme: dark;
-    --bg: #131417;
-    --surface: #1b1d21;
-    --ink: #ecedef;
-    --ink-2: #a5abb4;
-    --ink-3: #737a84;
-    --line: #2b2e34;
-    --line-2: #3b3f46;
-    --field: #4a4f57;
-    --field-2: #2c2f35;
-    --s1: #338ced;
-    --s2: #e76624;
-    --neg: #eb6263;
-    --focus: #338ced;
-    --hi: #2e2816;
+  --bg: #121211;
+  --surface: #1b1a18;
+  --ink: #efede6;
+  --ink-2: #aca89d;
+  --ink-3: #7a766c;
+  --line: #2c2b27;
+  --line-2: #3d3b35;
+  --field: #4d4a43;
+  --field-2: #2d2c28;
+  --s1: #338ced;
+  --s2: #e76624;
+  --neg: #eb6263;
+  --accent: #f5cd47;
+  --accent-strong: #f5cd47;
+  --accent-ink: #f5cd47;
+  --on-accent: #161512;
+  --focus: #f5cd47;
+  --hi: #332b12;
+  --mast: #0a0a09;
+  --mast-2: #191816;
+  --mast-line: #2e2c28;
 }
 
 *,
@@ -71,12 +93,49 @@ h3 {
   letter-spacing: -0.01em;
 }
 
+h1,
+h2 {
+  font-family: var(--display);
+  letter-spacing: 0;
+}
+
 h1 {
-  font-size: 26px;
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
 }
 
 h2 {
-  font-size: 19px;
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+/* A short yellow bar marks every section heading, like the poster's highlight blocks */
+.section > header h2::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 0.78em;
+  margin-right: 10px;
+  background: var(--accent);
+  vertical-align: 0.02em;
+}
+
+/* The page title sits on a yellow underline stroke */
+.intro h1 {
+  display: inline;
+  background: linear-gradient(transparent 62%, var(--accent) 62%, var(--accent) 92%, transparent 92%);
+  padding: 0 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+:root[data-theme='dark'] .intro h1 {
+  background: none;
+  color: var(--accent);
+  padding: 0;
 }
 
 h3 {
@@ -89,6 +148,24 @@ p {
 
 a {
   color: inherit;
+  text-decoration-color: var(--accent-strong);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  text-decoration-color: currentColor;
+}
+
+input[type='range'],
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--accent-strong);
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 button,
@@ -136,8 +213,7 @@ select {
 }
 
 .big {
-  font: 600 40px/1 var(--cond);
-  letter-spacing: -0.01em;
+  font: 700 44px/1 var(--display);
 }
 
 .panel {
@@ -192,18 +268,28 @@ select {
 .btn {
   height: 40px;
   padding: 0 16px;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--accent-strong);
   border-radius: 4px;
-  background: var(--ink);
-  color: var(--bg);
-  font-weight: 500;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
   cursor: pointer;
+}
+
+.btn:not(:disabled):hover {
+  background: var(--accent-strong);
 }
 
 .btn.ghost {
   background: transparent;
   color: var(--ink);
   border-color: var(--line-2);
+  font-weight: 500;
+}
+
+.btn.ghost:not(:disabled):hover {
+  background: transparent;
+  border-color: var(--ink-3);
 }
 
 .btn:disabled {
@@ -233,9 +319,14 @@ select {
   border-left: 1px solid var(--line);
 }
 
+.seg button:hover {
+  color: var(--ink);
+}
+
 .seg button[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
 }
 
 /* Data tables */
@@ -359,7 +450,7 @@ table.data tr:last-child td {
   }
 
   .grid-stats .v {
-    font-size: 24px;
+    font-size: 27px;
   }
 
   .section {
@@ -367,6 +458,10 @@ table.data tr:last-child td {
   }
 
   h1 {
+    font-size: 31px;
+  }
+
+  h2 {
     font-size: 23px;
   }
 }
@@ -392,7 +487,7 @@ table.data tr:last-child td {
 }
 
 .grid-stats .v {
-  font: 600 28px/1.1 var(--cond);
+  font: 700 32px/1.05 var(--display);
   margin-top: 6px;
 }
 

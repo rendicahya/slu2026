@@ -463,7 +463,7 @@
   .slider {
     flex: 1;
     min-width: 0;
-    accent-color: var(--ink);
+    accent-color: var(--accent-strong);
     height: 40px;
   }
 
