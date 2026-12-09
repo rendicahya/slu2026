@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CATEGORIES, loadRace, type Race } from './lib/race';
+  import { CATEGORIES, loadRace, type Category, type Race } from './lib/race';
   import { router, href, type Page } from './lib/router.svelte';
   import { gunLabel } from './lib/format';
   import { theme } from './lib/theme.svelte';
@@ -47,20 +47,39 @@
   const section = $derived(NAV.find((n) => n.pages.some((p) => p.page === route.page)) ?? NAV[0]);
   const home = $derived(route.page === 'beranda');
 
+  // The last runner opened in a report, per category, so leaving the report and coming back
+  // (or switching category and back) shows the same runner instead of an empty search.
+  let seen = $state<Partial<Record<Category, string>>>({});
+  let seenCat = $state<Category | null>(null);
+  $effect(() => {
+    const { page, cat, bib } = route;
+    if (page === 'rapor' && bib) {
+      seen[cat] = bib;
+      seenCat = cat;
+    }
+  });
+  const runnerIn = (cat: Category): string | null => seen[cat] ?? me.bibIn(cat);
+
   // Moving between a report and the group view keeps the runner(s) in view.
   function subHref(p: Page): string {
     const bibs = route.bib?.split(',').filter(Boolean) ?? [];
-    if (p === 'grup' && route.page === 'rapor') return href(p, route.cat, bibs[0] ?? me.bibIn(route.cat));
-    if (p === 'rapor' && route.page === 'grup') return href(p, route.cat, bibs[0] ?? me.bibIn(route.cat));
+    if (p === 'grup' && route.page === 'rapor') return href(p, route.cat, bibs[0] ?? runnerIn(route.cat));
+    if (p === 'rapor' && route.page === 'grup') return href(p, route.cat, bibs[0] ?? runnerIn(route.cat));
+    if (p === 'rapor') return href(p, route.cat, runnerIn(route.cat));
     return href(p, route.cat);
   }
 
   function topHref(n: (typeof NAV)[number]): string {
     const p = n.pages[0].page;
-    // From home (no category chosen) the tabs open the visitor's own category.
-    const cat = home && me.current ? me.current.cat : route.cat;
-    // The report tab opens the visitor's own report when it is in this category.
-    return href(p, cat, p === 'rapor' ? me.bibIn(cat) : null);
+    // From home (no category chosen) the tabs open the category last looked at, else the visitor's own.
+    const cat = home ? (seenCat ?? me.current?.cat ?? route.cat) : route.cat;
+    // Report and replay open the runner last shown in this category (else the visitor's own).
+    return href(p, cat, p === 'rapor' || p === 'replay' ? runnerIn(cat) : null);
+  }
+
+  // Switching category on the report page reopens the runner last shown there.
+  function pickCat(c: Category) {
+    router.go(route.page, c, route.page === 'rapor' ? runnerIn(c) : null);
   }
   // Raw: the race is immutable and identity comparisons between runners must hold.
   let race = $state.raw<Race | null>(null);
@@ -123,7 +142,7 @@
           <button
             type="button"
             aria-pressed={route.cat === c}
-            onclick={() => router.go(route.page, c, null)}>{c}</button>
+            onclick={() => pickCat(c)}>{c}</button>
         {/each}
       </div>
     </div>
