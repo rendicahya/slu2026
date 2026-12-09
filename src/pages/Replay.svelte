@@ -104,6 +104,14 @@
     cancelAnimationFrame(raf);
   }
 
+  // The slider gets its value before the route loads, while its max is still 1, and the
+  // browser clamps it; set it again once the real max is in place.
+  let sliderEl = $state<HTMLInputElement | null>(null);
+  $effect(() => {
+    void tEnd;
+    if (sliderEl) sliderEl.value = String(untrack(() => t));
+  });
+
   // ---- the field at time t ----------------------------------------------------------
   const states = $derived(tracks.map((tr) => trackAt(tr, t)));
   const pts = $derived.by((): Point[] => {
@@ -188,6 +196,63 @@
   let courseLayer: Leaflet.LayerGroup | null = null;
   let follow = $state(false);
 
+  // ---- full screen: the map with the play controls --------------------------------
+  // The Fullscreen API where the browser allows it on an element; otherwise (iPhone Safari)
+  // the viewer is pinned over the page with CSS.
+  let viewerEl = $state<HTMLDivElement | null>(null);
+  let full = $state(false);
+  let fsBtn: HTMLAnchorElement | null = null;
+
+  function toggleFull() {
+    if (full) {
+      if (document.fullscreenElement) void document.exitFullscreen();
+      else full = false;
+    } else if (viewerEl && document.fullscreenEnabled && viewerEl.requestFullscreen) {
+      viewerEl.requestFullscreen().catch(() => (full = true));
+    } else full = true;
+  }
+
+  $effect(() => {
+    const sync = () => (full = !!viewerEl && document.fullscreenElement === viewerEl);
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  });
+
+  // The CSS fallback: Escape leaves it, and the page behind does not scroll.
+  $effect(() => {
+    if (!full || document.fullscreenElement) return;
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && (full = false);
+    const html = document.documentElement;
+    const prev = html.style.overflow;
+    html.style.overflow = 'hidden';
+    window.addEventListener('keydown', esc);
+    return () => {
+      html.style.overflow = prev;
+      window.removeEventListener('keydown', esc);
+    };
+  });
+
+  const FS_ICON = {
+    enter: '<path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/>',
+    exit: '<path d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/>',
+  };
+
+  $effect(() => {
+    const on = full;
+    const m = map;
+    if (fsBtn) {
+      const label = on ? 'Keluar dari layar penuh' : 'Layar penuh';
+      fsBtn.title = label;
+      fsBtn.setAttribute('aria-label', label);
+      fsBtn.innerHTML = `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${on ? FS_ICON.exit : FS_ICON.enter}</svg>`;
+    }
+    if (!m) return;
+    // In full screen the wheel may zoom; on the page it scrolls the page.
+    if (on) m.scrollWheelZoom.enable();
+    else m.scrollWheelZoom.disable();
+    requestAnimationFrame(() => m.invalidateSize());
+  });
+
   /** Screen positions of the dots from the last draw, for hit testing. */
   let xs = new Float32Array(0);
   let ys = new Float32Array(0);
@@ -221,6 +286,22 @@
         // A click does not break up a group; the search box replaces it on purpose.
         if (i >= 0 && !isGroup) select(race.runners[i]);
       });
+      const Lf = L;
+      const fs = new Lf.Control({ position: 'topleft' });
+      fs.onAdd = () => {
+        const bar = Lf.DomUtil.create('div', 'leaflet-bar leaflet-control');
+        const a = Lf.DomUtil.create('a', 'rp-fs', bar) as HTMLAnchorElement;
+        a.href = '#';
+        a.setAttribute('role', 'button');
+        Lf.DomEvent.disableClickPropagation(bar);
+        Lf.DomEvent.on(a, 'click', (e) => {
+          Lf.DomEvent.preventDefault(e);
+          toggleFull();
+        });
+        fsBtn = a;
+        return bar;
+      };
+      fs.addTo(m);
     }
     courseLayer?.remove();
     const all = r.lat.map((_, i): [number, number] => [r.lat[i], r.lon[i]]);
@@ -628,8 +709,12 @@
 {/if}
 
 <div class="stage">
+  <div class="viewer" class:full bind:this={viewerEl}>
   <div class="mapbox">
     <div class="map" bind:this={mapEl} role="region" aria-label="Peta replay semua pelari {race.cat}"></div>
+    {#if full}
+      <div class="clockchip num" aria-live="off">{clk(t)} WIB · {dur(t)}</div>
+    {/if}
     {#if tip && tipInfo}
       <div
         class="tip"
@@ -652,6 +737,7 @@
       {/if}
     </button>
     <input
+      bind:this={sliderEl}
       class="slider"
       type="range"
       min="0"
@@ -666,6 +752,7 @@
         <button type="button" aria-pressed={speed === s} onclick={() => (speed = s)}>{s}×</button>
       {/each}
     </div>
+  </div>
   </div>
 
   <div class="grid-stats">
@@ -876,8 +963,67 @@
     padding-bottom: 28px;
   }
 
+  .viewer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
   .mapbox {
     position: relative;
+  }
+
+  .viewer.full {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    background: var(--bg);
+  }
+
+  .full .mapbox {
+    min-height: 0;
+  }
+
+  .full .map {
+    height: 100%;
+    margin: 0;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+  }
+
+  .clockchip {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 900;
+    padding: 5px 10px;
+    font-size: 13.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line-2);
+    border-radius: 4px;
+    pointer-events: none;
+  }
+
+  :global(.leaflet-bar a.rp-fs) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  :global(.rp-fs svg) {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .map {
@@ -1155,63 +1301,7 @@
       flex-basis: 100%;
       order: 3;
     }
-    .grp {
-    align-items: flex-start;
-  }
-
-  .grp .who {
-    flex: 1 1 420px;
-  }
-
-  .glist {
-    list-style: none;
-    margin: 6px 0 0;
-    padding: 0;
-    font-size: 14px;
-  }
-
-  .glist li {
-    display: grid;
-    grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1.4fr);
-    gap: 2px 16px;
-    align-items: baseline;
-    padding: 6px 0;
-    border-top: 1px solid var(--line);
-  }
-
-  .glist li:first-child {
-    border-top: 0;
-  }
-
-  .gname {
-    font-weight: 500;
-    overflow-wrap: anywhere;
-  }
-
-  .gname .dot {
-    margin-right: 8px;
-  }
-
-  .gpos {
-    white-space: nowrap;
-  }
-
-  .gwhere {
-    color: var(--ink-2);
-  }
-
-  @media (max-width: 640px) {
-    .glist li {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-    .gwhere {
-      grid-column: 1 / -1;
-      padding-left: 17px;
-      font-size: 13px;
-    }
-  }
-
-  .sname-big {
+    .sname-big {
       font-size: 24px;
     }
   }
