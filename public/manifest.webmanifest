@@ -1,0 +1,17 @@
+{
+  "name": "Lawu Splits — Analisis hasil SLU 2026",
+  "short_name": "Lawu Splits",
+  "description": "Rapor pelari, replay, prediksi finish, dan rencana split dari hasil Siksorogo Lawu Ultra 2026. Proyek independen.",
+  "lang": "id",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111110",
+  "theme_color": "#111110",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

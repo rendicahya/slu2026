@@ -4,6 +4,7 @@
   import { gunLabel } from './lib/format';
   import { theme } from './lib/theme.svelte';
   import { me, shortName } from './lib/me.svelte';
+  import { install } from './lib/install.svelte';
   import Report from './pages/Report.svelte';
   import Replay from './pages/Replay.svelte';
   import Group from './pages/Group.svelte';
@@ -42,6 +43,23 @@
       .catch((e: Error) => (error = e.message));
   });
 
+  // On phones the header has no room for the install button: a bar under it, until dismissed.
+  const INST_KEY = 'lawu-splits-install-bar';
+  let instHidden = $state(false);
+  try {
+    instHidden = localStorage.getItem(INST_KEY) === 'hidden';
+  } catch {
+    /* storage blocked: show the bar */
+  }
+  function hideInst() {
+    instHidden = true;
+    try {
+      localStorage.setItem(INST_KEY, 'hidden');
+    } catch {
+      /* this visit only */
+    }
+  }
+
   const ready = $derived(race !== null && race.cat === route.cat);
 
   // Keep the current tab in view when the tab row scrolls (phones).
@@ -77,6 +95,13 @@
       </div>
     </div>
     <div class="tools">
+    {#if install.canPrompt}
+      <button class="theme instbtn" type="button" onclick={() => install.install()} aria-label="Pasang aplikasi" title="Pasang aplikasi, bisa dibuka tanpa sinyal">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+          <path d="M10 2.5v10M6 8.8l4 4 4-4M3.5 14.5v2h13v-2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+    {/if}
     {#if me.current}
       <a
         class="mine"
@@ -124,6 +149,25 @@
   </nav>
 </header>
 
+{#if install.canPrompt && !instHidden}
+  <div class="instbar no-print">
+    <div class="wrap">
+      <span>Pasang Lawu Splits di layar utama, bisa dibuka tanpa sinyal.</span>
+      <button class="btn" type="button" onclick={() => install.install()}>Pasang</button>
+      <button class="x" type="button" aria-label="Tutup" onclick={hideInst}>×</button>
+    </div>
+  </div>
+{/if}
+
+{#if !install.online}
+  <div class="offline" role="status">
+    <div class="wrap">
+      <b>Sedang offline.</b> Rapor, replay, dan rencana split tetap bisa dibuka{install.offlineReady ? '' : ' bila situs sudah pernah dimuat'};
+      peta dasar butuh sinyal.
+    </div>
+  </div>
+{/if}
+
 <main class="wrap">
   {#if error}
     <p class="state">{error}. Coba muat ulang halaman.</p>
@@ -158,6 +202,21 @@
     Proyek independen, tidak berafiliasi dengan penyelenggara Siksorogo Lawu Ultra. Data diambil dari hasil
     live timing publik; hasil resmi tetap mengacu pada penyelenggara.
   </p>
+  {#if install.installed || install.canPrompt || install.ios || install.offlineReady}
+  <p class="app no-print">
+    {#if install.installed}
+      Terpasang sebagai aplikasi di perangkat ini dan bisa dibuka tanpa sinyal.
+    {:else if install.canPrompt}
+      <button class="btn ghost" type="button" onclick={() => install.install()}>Pasang aplikasi</button>
+      Bisa dibuka dari layar utama, juga di gunung tanpa sinyal.
+    {:else if install.ios}
+      Pasang di iPhone: buka di Safari, tekan <b>Bagikan</b>, lalu <b>Tambah ke Layar Utama</b>. Setelah itu bisa dibuka
+      tanpa sinyal.
+    {:else if install.offlineReady}
+      Situs ini tersimpan di perangkat dan tetap bisa dibuka tanpa sinyal.
+    {/if}
+  </p>
+  {/if}
 </footer>
 
 <style>
@@ -279,6 +338,60 @@
     margin-left: auto;
   }
 
+  .app {
+    margin-top: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    color: var(--ink-2);
+  }
+
+
+  .instbar {
+    display: none;
+    background: var(--field-2);
+    border-bottom: 1px solid var(--line);
+    font-size: 13.5px;
+    padding: 8px 0;
+  }
+
+  .instbar .wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .instbar span {
+    flex: 1;
+  }
+
+  .instbar .btn {
+    min-height: 36px;
+  }
+
+  .x {
+    border: 0;
+    background: none;
+    color: var(--ink-2);
+    font-size: 22px;
+    width: 36px;
+    height: 36px;
+    cursor: pointer;
+  }
+
+  .offline {
+    background: var(--field-2);
+    border-bottom: 1px solid var(--line);
+    font-size: 13.5px;
+    padding: 8px 0;
+    color: var(--ink-2);
+  }
+
+  .offline b {
+    color: var(--ink);
+  }
+
   .theme {
     display: grid;
     place-items: center;
@@ -371,6 +484,12 @@
   }
 
   @media (max-width: 420px) {
+    .instbtn {
+      display: none;
+    }
+    .instbar {
+      display: block;
+    }
     /* Icon only, so the wordmark keeps one line. */
     .mine {
       width: 40px;

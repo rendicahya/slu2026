@@ -286,6 +286,24 @@ export function plan(race: Race, target: number, sex: Sex | null): Plan {
   return { target, n: near.length, from: Math.min(...fin), to: Math.max(...fin), rows, pooled };
 }
 
+/**
+ * A practical cut-off per gate. Intermediate cut-offs are not published, so each checkpoint
+ * uses the latest arrival there of anyone who still finished officially; the finish uses the
+ * inferred cut-off. Null for the start, or when no finisher was scanned at a gate.
+ */
+export function gateLimits(race: Race, sex: Sex | null): (number | null)[] {
+  return race.gates.map((_, g) => {
+    if (g === 0) return null;
+    if (g === race.fin) return race.cot ? race.cot[sex ?? 'm'] : null;
+    let max: number | null = null;
+    for (const r of race.finishers) {
+      const x = r.t[g];
+      if (x !== null && (max === null || x > max)) max = x;
+    }
+    return max;
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Overview
 

@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import type { Race, Sex } from '../lib/race';
   import { dur, clock, pct, km, multiDay, delta, SEX_LABEL } from '../lib/format';
-  import { plan, quantile, countBelow } from '../lib/stats';
+  import { plan, quantile, countBelow, gateLimits } from '../lib/stats';
   import { router, href, planSlug, parsePlanSlug } from '../lib/router.svelte';
   import { me, shortName } from '../lib/me.svelte';
   import { drawPaceBand, toBlob } from '../lib/card';
@@ -78,17 +78,20 @@
         finish: clk(t),
         rows: p.rows.map((r) => {
           const at = r.q50 * k;
+          const lim = limits[r.gate];
           const row = {
             name: race.gates[r.gate].name,
             km: race.gates[r.gate].km,
             clock: clk(at),
             elapsed: dur(at, false),
             seg: dur(at - prev, false),
+            limit: lim === null ? undefined : clk(lim),
+            tight: lim !== null && lim - at < tightAt(at),
           };
           prev = at;
           return row;
         }),
-        basis: `Ritme ${p.n} finisher ${race.cat} 2026 (${dur(p.from, false)}–${dur(p.to, false)}), disesuaikan ke target.`,
+        basis: `Ritme ${p.n} finisher ${race.cat} 2026 (${dur(p.from, false)}–${dur(p.to, false)}), disesuaikan ke target. Batas: jam finisher terakhir di checkpoint itu.`,
         url: `${location.host}${location.pathname.replace(/\/$/, '')}`,
       });
       const blob = await toBlob(cv);
@@ -111,6 +114,36 @@
       imgBusy = false;
     }
   }
+
+  // ---- spare time to the practical cut-off at each checkpoint
+  /**
+   * Spare time under which a checkpoint counts as tight: 30 minutes, or a tenth of the time
+   * since the gun where that is less (early on every runner is close together, so the
+   * latest finisher there was never far behind).
+   */
+  const TIGHT = 30 * 60;
+  const tightAt = (at: number) => Math.min(TIGHT, at * 0.1);
+  const limits = $derived(gateLimits(race, sex || null));
+  const spare = $derived(
+    p.rows.map((r) => {
+      const lim = limits[r.gate];
+      // The plan reaches the finish on the target itself.
+      return lim === null ? null : lim - (r.gate === race.fin ? t : r.q50);
+    }),
+  );
+  // The tightest checkpoint, judged against its own threshold.
+  const tightest = $derived.by(() => {
+    let best: { k: number; s: number; tight: boolean; score: number } | null = null;
+    spare.forEach((s, k) => {
+      if (s === null) return;
+      const lim = tightAt(p.rows[k].q50);
+      const score = s / lim;
+      if (best === null || score < best.score) best = { k, s, tight: s < lim, score };
+    });
+    return best as { k: number; s: number; tight: boolean } | null;
+  });
+  const tightCount = $derived(spare.filter((s, k) => s !== null && s < tightAt(p.rows[k].q50)).length);
+  const spareClass = (s: number, at: number) => (s <= 0 ? 'over' : s < tightAt(at) ? 'tight' : 'ok');
 
   function chanceClass(c: number): string {
     return c >= 0.9 ? 'ok' : c >= 0.6 ? 'mid' : 'low';
@@ -159,6 +192,21 @@
       {/if}
     {/if}
   </p>
+  {#if tightest}
+    {@const g = race.gates[p.rows[tightest.k].gate]}
+    <p class="cutline" class:warn={tightest.tight}>
+      {#if tightest.s <= 0}
+        <b>Rawan cut-off di {g.name}.</b> Jam target di sana lebih lambat dari
+        {p.rows[tightest.k].gate === race.fin ? 'perkiraan COT' : 'semua pelari yang masih finish di 2026'}.
+      {:else if tightest.tight}
+        <b>Checkpoint paling rawan: {g.name}</b>, cadangan hanya {dur(tightest.s, false)}{tightCount > 1
+          ? `; ${tightCount} checkpoint ditandai rawan`
+          : ''}.
+      {:else}
+        Tidak ada checkpoint yang rawan cut-off. Cadangan paling tipis di <b>{g.name}</b>: {dur(tightest.s, false)}.
+      {/if}
+    </p>
+  {/if}
   {#if cmp}
     <p class="cmpline no-print">
       <i class="cmpdot"></i>
@@ -195,6 +243,7 @@
     <div class="legend">
       <span><i class="lb"></i>rentang tengah</span>
       <span><i class="lm"></i>target</span>
+      <span><i class="llim"></i>batas praktis</span>
       {#if cmp}<span><i class="cmpdot"></i>{cmpName} 2026</span>{/if}
     </div>
   </header>
@@ -207,6 +256,9 @@
         <span class="btrack">
           <span class="bfill" style:left={sx(r.q25)} style:width="calc({sx(r.q75 - r.q25)} + 2px)"></span>
           <span class="bmed" style:left={sx(r.q50)}></span>
+          {#if limits[r.gate] !== null && (limits[r.gate] as number) <= x1}
+            <span class="blim" style:left={sx(limits[r.gate] as number)} title="Batas praktis {clk(limits[r.gate] as number)}"></span>
+          {/if}
           {#if mine !== null}<span class="bme" style:left={sx(mine)}></span>{/if}
         </span>
         <span class="bclock num">{clk(r.q50)}</span>
@@ -223,6 +275,7 @@
           <th class="r">Rentang tengah</th>
           <th class="r">Waktu tempuh</th>
           <th class="r">Segmen</th>
+          <th class="r wraphead" title="Jam tiba finisher resmi paling lambat di checkpoint ini (di finish: perkiraan COT), dikurangi jam target">Cadangan ke batas</th>
           {#if cmp}<th class="r wraphead">{cmpName} 2026</th>{/if}
           <th class="r wraphead" title="Dari semua pelari yang tiba di checkpoint ini sekitar jam target, berapa yang finish resmi">Finish bila tiba di jam ini</th>
         </tr>
@@ -237,6 +290,13 @@
             <td class="r muted">{clk(r.q25)}–{clk(r.q75)}</td>
             <td class="r">{dur(r.q50, false)}</td>
             <td class="r">{dur(r.q50 - prev, false)}</td>
+            <td class="r nowrap">
+              {#if spare[k] === null}<span class="faint">–</span>{:else}
+                {@const s = spare[k] as number}
+                <span class="spare {spareClass(s, r.q50)}" title="Batas praktis {clk(limits[r.gate] as number)}"
+                  >{s <= 0 ? `lewat ${dur(-s, false)}` : dur(s, false)}</span>
+              {/if}
+            </td>
             {#if cmp}
               <td class="r nowrap">
                 {#if mine === null}<span class="faint">–</span>{:else}
@@ -261,6 +321,9 @@
     Kolom terakhir membaca risiko: dari pelari yang tiba di checkpoint itu sekitar jam target (termasuk yang
     kemudian berhenti), berapa persen yang finish resmi. Di checkpoint awal angka ini wajar lebih rendah karena
     jalan masih panjang; yang perlu diwaspadai adalah angka rendah di paruh akhir rute.
+    Batas praktis: COT di checkpoint tidak dipublikasikan, jadi patokannya jam tiba finisher resmi paling lambat di
+    checkpoint itu (di finish: perkiraan COT). Tiba lebih lambat dari itu berarti belum ada pelari 2026 yang masih
+    sempat finish. Cadangan di bawah 30 menit ditandai rawan (di checkpoint awal: di bawah sepersepuluh waktu tempuh, karena di sana semua pelari masih berdekatan).
     {#if cmp}Kolom {cmpName} 2026 adalah jam tiba yang benar-benar tercatat; tanda minus berarti lebih awal dari jam target.{/if} Segmen dihitung antar-median, jadi jumlahnya tidak selalu tepat sama dengan target.
   </p>
 </section>
@@ -433,6 +496,53 @@
 
   .nowrap {
     white-space: nowrap;
+  }
+
+  .cutline {
+    padding: 10px 14px;
+    border-left: 4px solid var(--line-2);
+    background: var(--field-2);
+    max-width: 70ch;
+  }
+
+  .cutline.warn {
+    border-left-color: var(--neg);
+  }
+
+  .spare {
+    font-weight: 500;
+  }
+
+  .spare.tight {
+    color: var(--neg);
+  }
+
+  .spare.over {
+    color: var(--neg);
+    font-weight: 700;
+  }
+
+  .spare.tight::before,
+  .spare.over::before {
+    content: '⚠ ';
+  }
+
+  .blim,
+  .llim {
+    display: inline-block;
+    width: 0;
+    border-left: 2px dashed var(--neg);
+  }
+
+  .blim {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    margin-left: -1px;
+  }
+
+  .llim {
+    height: 14px;
   }
 
   .dd {

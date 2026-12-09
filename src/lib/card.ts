@@ -23,6 +23,8 @@ export interface CardData {
   gates: string[];
   /** Plain-text highlights, at most three are drawn. */
   facts: string[];
+  /** Badge titles, drawn as chips under the stats. */
+  badges?: string[];
   url: string;
 }
 
@@ -174,6 +176,52 @@ function rankCaption(d: CardData): string {
   return `Posisi ${n(a.r)} di ${d.gates[a.i]}  →  ${n(b.r)} di ${d.gates[b.i]}`;
 }
 
+/** Badge chips in rows from (x, y = top); returns the height used, 0 without badges. */
+function chips(ctx: CanvasRenderingContext2D, items: string[], x: number, y: number, maxW: number, px: number, rows: number): number {
+  if (!items.length) return 0;
+  const h = Math.round(px * 1.9);
+  const gap = Math.round(px * 0.5);
+  const padX = Math.round(px * 0.75);
+  ctx.font = `600 ${px}px ${COND}`;
+  ctx.letterSpacing = '1px';
+  let cx = x;
+  let row = 0;
+  for (const raw of items) {
+    const text = raw.toUpperCase();
+    const w = ctx.measureText(text).width + padX * 2 + px * 0.9;
+    if (cx > x && cx + w > x + maxW) {
+      if (++row >= rows) break;
+      cx = x;
+    }
+    const top = y + row * (h + gap);
+    ctx.fillStyle = C.panel;
+    ctx.strokeStyle = C.y;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(cx + 1.5, top + 1.5, w - 3, h - 3, h / 2);
+    ctx.fill();
+    ctx.stroke();
+    // A small star before the title.
+    const sx = cx + padX + px * 0.3;
+    const sy = top + h / 2;
+    const r = px * 0.3;
+    ctx.fillStyle = C.y;
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) {
+      const a = -Math.PI / 2 + (k * Math.PI) / 5;
+      const rr = k % 2 ? r * 0.45 : r;
+      ctx.lineTo(sx + Math.cos(a) * rr, sy + Math.sin(a) * rr);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = C.ink;
+    ctx.fillText(text, cx + padX + px * 0.9, top + h / 2 + px * 0.36);
+    cx += w + gap;
+  }
+  ctx.letterSpacing = '0px';
+  return (row + 1) * h + row * gap;
+}
+
 export type CardFormat = 'story' | 'square';
 
 export async function drawCard(d: CardData, format: CardFormat = 'story'): Promise<HTMLCanvasElement> {
@@ -265,6 +313,8 @@ export async function drawCard(d: CardData, format: CardFormat = 'story'): Promi
     });
     y += 176;
   }
+  const bh = chips(ctx, d.badges ?? [], PAD, y + 30, W - PAD * 2, 28, 2);
+  if (bh) y += 30 + bh;
 
   // Facts are laid out first; the chart takes the room that is left.
   const LINE = 42;
@@ -392,6 +442,8 @@ function drawSquare(d: CardData): HTMLCanvasElement {
     });
     y += 146;
   }
+  const bh = chips(ctx, d.badges ?? [], P, y + 24, S - P * 2, 24, 1);
+  if (bh) y += 24 + bh - 16;
 
   // As many facts as fit above the footer
   const LINE = 36;
@@ -432,7 +484,7 @@ export interface PaceBandData {
   /** Gun and finish clock, "05:00" / "16:30" */
   start: string;
   finish: string;
-  rows: { name: string; km: number | null; clock: string; elapsed: string; seg: string }[];
+  rows: { name: string; km: number | null; clock: string; elapsed: string; seg: string; limit?: string; tight?: boolean }[];
   basis: string;
   url: string;
 }
@@ -501,6 +553,12 @@ export async function drawPaceBand(d: PaceBandData): Promise<HTMLCanvasElement> 
       ctx.font = `400 ${small}px ${SANS}`;
       ctx.fillStyle = C.ink2;
       ctx.fillText(sub, PAD, base + small * 0.55);
+      if (r.limit) {
+        const sw = ctx.measureText(sub).width;
+        if (r.tight) ctx.font = `600 ${small}px ${SANS}`;
+        ctx.fillStyle = r.tight ? '#ff8a7a' : C.ink3;
+        ctx.fillText(` · batas ${r.limit}`, PAD + sw, base + small * 0.55);
+      }
     }
     ctx.fillStyle = C.line;
     ctx.fillRect(PAD, top + rowH, W - PAD * 2, 2);

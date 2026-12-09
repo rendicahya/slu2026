@@ -23,7 +23,9 @@
   import { loadRoute, segmentShape, type Route } from '../lib/route';
   import { drawCard, toBlob, type CardData, type CardFormat } from '../lib/card';
   import { me } from '../lib/me.svelte';
+  import { install } from '../lib/install.svelte';
   import VideoDialog from '../components/VideoDialog.svelte';
+  import { badges, BADGE_RULES } from '../lib/badges';
 
   let { race, bib }: { race: Race; bib: string | null } = $props();
 
@@ -167,6 +169,7 @@
   });
   const shape = (a: number, b: number) => segmentShape(route as Route, a, b);
   const climb = $derived(route ? climber(segs, shape) : null);
+  const myBadges = $derived(runner ? badges({ race, runner, segs, places, ranks, climb, pace: myPace }) : []);
   const CLIMB_LABEL = { climber: 'Pendaki', descender: 'Penurun', balanced: 'Seimbang' } as const;
   const CLIMB_DESC = {
     climber: 'lebih kuat di tanjakan daripada di turunan',
@@ -330,6 +333,7 @@
       field: race.gateTimes.map((t) => t.length),
       gates: race.gates.map((g) => g.name),
       facts,
+      badges: myBadges.map((b) => b.title),
       url: `${location.host}${location.pathname.replace(/\/$/, '')}`,
     };
   }
@@ -515,6 +519,10 @@
     <p class="note saved no-print">
       Tersimpan di perangkat ini saja (tidak dikirim ke mana pun). Mulai sekarang aplikasi langsung membuka rapormu,
       dan kamu tersorot di Replay, Grup, Rencana split, dan Analisis.
+      {#if install.canPrompt}
+        <button class="linkish" type="button" onclick={() => install.install()}>Pasang sebagai aplikasi</button> supaya
+        rapor dan pace band-mu bisa dibuka di gunung tanpa sinyal.
+      {/if}
     </p>
   {/if}
   {#if videoOpen && route}
@@ -608,6 +616,18 @@
         </div>
       {/if}
     </div>
+  {/if}
+
+  {#if myBadges.length}
+    <ul class="badges" aria-label="Lencana">
+      {#each myBadges as b (b.id)}
+        <li>
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"
+            ><path d="M10 1.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L10 14.9l-5.2 2.8 1-5.9L1.5 7.7l5.9-.8Z" fill="currentColor" /></svg>
+          <span><b>{b.title}</b><span class="bd">{b.desc}</span></span>
+        </li>
+      {/each}
+    </ul>
   {/if}
 
   {#if highlights.length}
@@ -764,6 +784,20 @@
         </tbody>
       </table>
     </div>
+    <details class="note badgerules">
+      <summary>Cara lencana dihitung</summary>
+      <ul>
+        <li><b>Podium</b>: peringkat 1–3 sesama jenis kelamin.</li>
+        <li><b>Raja/Ratu segmen</b>: tercepat sesama jenis kelamin di minimal satu ruas.</li>
+        <li><b>Raja/Ratu tanjakan</b> dan <b>Jagoan turunan</b>: di ruas menanjak (atau menurun) sepanjang minimal {BADGE_RULES.terrainKm} km, lebih cepat dari {pct(BADGE_RULES.climb)} (turunan {pct(BADGE_RULES.descent)}) pelari setara.</li>
+        <li><b>Finis kuat</b>: ruas terakhir lebih cepat dari {pct(BADGE_RULES.finish)} pelari setara.</li>
+        <li><b>Comeback</b>: naik minimal {BADGE_RULES.comebackMin} posisi dan {pct(BADGE_RULES.comeback)} jumlah pelari dari checkpoint pertama sampai finish.</li>
+        <li><b>Makin kencang</b>: rasio paruh kedua/paruh pertama minimal {pct(1 - BADGE_RULES.negative)} lebih kecil daripada finisher tipikal.</li>
+        <li><b>Konsisten</b>: di minimal {BADGE_RULES.steadySegs} ruas, perbandingan dengan pelari setara hampir tidak berubah (simpangan baku ≤ {pct(BADGE_RULES.steady)}).</li>
+        <li><b>Lolos tipis</b>: finish resmi ≤ {BADGE_RULES.cot / 60} menit sebelum perkiraan COT.</li>
+      </ul>
+      Ambangnya dipilih supaya tiap lencana hanya didapat sekitar satu dari sepuluh pelari atau lebih sedikit.
+    </details>
     <p class="note">
       Waktu tempuh dihitung dari gun start, sama dengan dasar klasemen resmi. Checkpoint tanpa catatan
       waktu ditandai “–”; segmennya digabung dengan segmen berikutnya.
@@ -1079,6 +1113,52 @@
     font-size: 16px;
     color: var(--ink-3);
     font-weight: 500;
+  }
+
+  .badges {
+    list-style: none;
+    margin: 20px 0 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .badges li {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 14px 9px 10px;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    background: var(--surface);
+    max-width: 340px;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+
+  .badges svg {
+    flex: none;
+    color: var(--accent-strong);
+    margin-top: 1px;
+  }
+
+  .badges b {
+    display: block;
+  }
+
+  .bd {
+    color: var(--ink-2);
+    font-size: 13px;
+  }
+
+  .badgerules summary {
+    cursor: pointer;
+  }
+
+  .badgerules ul {
+    margin: 8px 0;
+    padding-left: 18px;
   }
 
   .highlights {
