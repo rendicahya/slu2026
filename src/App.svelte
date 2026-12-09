@@ -472,6 +472,7 @@
   }
 
   .tools {
+    margin-left: auto;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -566,6 +567,15 @@
       grid-column: 2;
       grid-row: 1;
     }
+    /* The category picker gets its own full-width row; none on the home page. */
+    .cats {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      margin-left: 0;
+    }
+    .cats.hidden {
+      display: none;
+    }
     .theme {
       width: 40px;
       height: 40px;
@@ -599,11 +609,6 @@
     .mn {
       display: none;
     }
-    .cats {
-      grid-column: 1 / -1;
-      grid-row: 2;
-      margin-left: 0;
-    }
     .cats .label {
       display: none;
     }
@@ -624,10 +629,6 @@
     .tabs a {
       padding: 10px 0 11px;
       font-size: 14.5px;
-    }
-    /* No category picker on the home page: no empty row either. */
-    .cats.hidden {
-      display: none;
     }
     .subnav a {
       padding: 9px 14px;
