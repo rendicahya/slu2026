@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Race } from '../lib/race';
-  import { trackOf, density, hotspots, type Route, type Density, type Hotspot } from '../lib/route';
+  import { trackOf, trackAt, pointAtEffort, density, hotspots, type Route, type Density, type Hotspot } from '../lib/route';
+  import { me, shortName } from '../lib/me.svelte';
   import { clock, num, multiDay } from '../lib/format';
   import { theme } from '../lib/theme.svelte';
 
@@ -15,6 +16,22 @@
   const spots: Hotspot[] = $derived(hotspots(d, 3, Math.max(2, total / 8), SKIP_KM));
   const multi = $derived(multiDay(race.gun, d.rows * d.step));
   const clk = (s: number) => clock(race.gun, s, multi);
+
+  // The visitor's own path ("Ini saya") through the crowd.
+  const mine = $derived(race.byBib.get(me.bibIn(race.cat) ?? '') ?? null);
+  const minePath = $derived.by(() => {
+    if (!mine) return '';
+    const tr = trackOf(route, mine);
+    const a = Math.max(0, tr.ts[0]);
+    const b = tr.ts[tr.ts.length - 1];
+    const pts: string[] = [];
+    for (let t = a; ; t = Math.min(b, t + d.step / 4)) {
+      const k = pointAtEffort(route, trackAt(tr, t).e).km;
+      pts.push(`${sx(t).toFixed(1)},${sy(k).toFixed(1)}`);
+      if (t >= b) break;
+    }
+    return pts.join(' ');
+  });
 
   const gateKm = $derived(route.gates.map((p) => route.km[p]));
   /** "Pos 2 → Pos 3" for a km along the course. */
@@ -137,6 +154,7 @@
         <span class="lt" style:left="{scale(v) * 100}%">{num(v)}</span>
       {/each}
     </span>
+    {#if mine && minePath}<span class="minekey"><i></i>lintasanmu ({shortName(mine.name)})</span>{/if}
   </div>
   <div class="plot" style:height="{height}px">
     <svg {width} {height} aria-hidden="true">
@@ -160,6 +178,10 @@
       {#each yLabels as l (l.g)}
         <line x1={M.l} x2={M.l + iw} y1={l.y} y2={l.y} class="gate-over" />
       {/each}
+      {#if minePath}
+        <polyline points={minePath} class="mine-halo" />
+        <polyline points={minePath} class="mine" />
+      {/if}
       {#each spots as s, i (i)}
         {@const x = M.l + (s.row + 0.5) * cw}
         {@const y = M.t + (s.col + 0.5) * ch}
@@ -266,6 +288,38 @@
 
   .axis {
     stroke: var(--ink-3);
+  }
+
+  .mine,
+  .mine-halo {
+    fill: none;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  .mine {
+    stroke: var(--ink);
+    stroke-width: 2.5;
+  }
+
+  .mine-halo {
+    stroke: var(--surface);
+    stroke-width: 6;
+  }
+
+  .minekey {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  .minekey i {
+    width: 20px;
+    height: 3px;
+    background: var(--ink);
+    border-radius: 2px;
+    box-shadow: 0 0 0 1.5px var(--surface);
   }
 
   .spot {

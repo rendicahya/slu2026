@@ -3,6 +3,7 @@
   import { router, href, type Page } from './lib/router.svelte';
   import { gunLabel } from './lib/format';
   import { theme } from './lib/theme.svelte';
+  import { me, shortName } from './lib/me.svelte';
   import Report from './pages/Report.svelte';
   import Replay from './pages/Replay.svelte';
   import Group from './pages/Group.svelte';
@@ -22,6 +23,9 @@
     { page: 'analisis', label: 'Analisis', short: 'Analisis' },
     { page: 'data', label: 'Tentang data', short: 'Data' },
   ];
+
+  // A bare visit opens the visitor's own report when they saved one.
+  if (me.current && !/^#\/?[a-z]/.test(location.hash)) router.go('rapor', me.current.cat, me.current.bib, true);
 
   const route = $derived(router.route);
   // Raw: the race is immutable and identity comparisons between runners must hold.
@@ -72,6 +76,18 @@
         {/each}
       </div>
     </div>
+    <div class="tools">
+    {#if me.current}
+      <a
+        class="mine"
+        href={href('rapor', me.current.cat, me.current.bib)}
+        title="Rapormu: {me.current.name}, {me.current.cat}"
+        aria-current={route.page === 'rapor' && route.cat === me.current.cat && route.bib === me.current.bib ? 'page' : undefined}>
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"
+          ><circle cx="10" cy="6.5" r="3.5" fill="currentColor" /><path d="M3 18c.6-4 3.4-6 7-6s6.4 2 7 6Z" fill="currentColor" /></svg>
+        <span class="sr-only">Rapor saya: </span><span class="mn">{shortName(me.current.name)}</span>
+      </a>
+    {/if}
     <button
       class="theme"
       type="button"
@@ -98,6 +114,7 @@
         </svg>
       {/if}
     </button>
+    </div>
   </div>
   <nav class="wrap tabs" aria-label="Halaman" bind:this={tabs}>
     {#each NAV as n (n.page)}
@@ -125,7 +142,7 @@
     {:else if route.page === 'prediksi'}
       <Predict {race} />
     {:else if route.page === 'rencana'}
-      <Planner {race} />
+      <Planner {race} slug={route.bib} />
     {:else if route.page === 'lomba'}
       <Overview {race} />
     {:else if route.page === 'analisis'}
@@ -279,6 +296,44 @@
     border-color: var(--ink-3);
   }
 
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .mine {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 12px 0 10px;
+    border: 1px solid var(--line-2);
+    border-radius: 17px;
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 500;
+    font-size: 14px;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .mine svg {
+    color: var(--accent);
+    flex: none;
+  }
+
+  .mn {
+    max-width: 16ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mine:hover,
+  .mine[aria-current='page'] {
+    border-color: var(--accent);
+  }
+
   .short {
     display: none;
   }
@@ -298,11 +353,36 @@
       grid-column: 1;
       grid-row: 1;
     }
-    .theme {
+    .tools {
       grid-column: 2;
       grid-row: 1;
+    }
+    .theme {
       width: 40px;
       height: 40px;
+    }
+    .mine {
+      height: 40px;
+      border-radius: 20px;
+    }
+    .mn {
+      max-width: 11ch;
+    }
+  }
+
+  @media (max-width: 420px) {
+    /* Icon only, so the wordmark keeps one line. */
+    .mine {
+      width: 40px;
+      padding: 0;
+      justify-content: center;
+    }
+    .mine svg {
+      width: 18px;
+      height: 18px;
+    }
+    .mn {
+      display: none;
     }
     .cats {
       grid-column: 1 / -1;

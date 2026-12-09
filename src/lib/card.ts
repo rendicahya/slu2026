@@ -422,6 +422,103 @@ function drawSquare(d: CardData): HTMLCanvasElement {
   return cv;
 }
 
+/** Shared with the replay video, which draws in the same look. */
+export { C as CARD_COLORS, fonts as loadCardFonts, fit, label as drawLabel, mark as drawMark, DISPLAY, SANS };
+
+export interface PaceBandData {
+  cat: string;
+  /** "11:30" */
+  target: string;
+  /** Gun and finish clock, "05:00" / "16:30" */
+  start: string;
+  finish: string;
+  rows: { name: string; km: number | null; clock: string; elapsed: string; seg: string }[];
+  basis: string;
+  url: string;
+}
+
+/** A 1080×1920 pace band for the phone's lock screen: big clocks per checkpoint. */
+export async function drawPaceBand(d: PaceBandData): Promise<HTMLCanvasElement> {
+  await fonts();
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  const ctx = cv.getContext('2d') as CanvasRenderingContext2D;
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // The top of a lock screen holds the clock, so the content starts lower.
+  let y = 330;
+  ctx.font = `700 56px ${DISPLAY}`;
+  const cw = ctx.measureText(d.cat).width + 40;
+  ctx.fillStyle = C.y;
+  ctx.fillRect(PAD, y - 52, cw, 70);
+  ctx.fillStyle = C.onY;
+  ctx.fillText(d.cat, PAD + 20, y + 2);
+  label(ctx, 'Pace band · SLU', PAD + cw + 24, y - 8);
+  y += 120;
+  label(ctx, 'Target finish', PAD, y - 64, C.ink2);
+  ctx.font = `700 120px ${DISPLAY}`;
+  ctx.fillStyle = C.y;
+  ctx.fillText(d.target, PAD - 3, y + 40);
+  const tw = ctx.measureText(d.target).width;
+  ctx.font = `500 30px ${SANS}`;
+  ctx.fillStyle = C.ink2;
+  ctx.fillText(`start ${d.start} · finish ${d.finish} WIB`, PAD + tw + 28, y + 36);
+  y += 96;
+
+  // Rows share the room left above the footer.
+  const bottom = H - 210;
+  const n = d.rows.length;
+  const rowH = Math.min(118, Math.floor((bottom - y) / Math.max(1, n)));
+  const big = Math.min(64, Math.round(rowH * 0.56));
+  const small = Math.max(20, Math.min(26, Math.round(rowH * 0.22)));
+  const clockX = W - PAD;
+  ctx.fillStyle = C.line;
+  ctx.fillRect(PAD, y, W - PAD * 2, 2);
+  d.rows.forEach((r, i) => {
+    const top = y + i * rowH;
+    const base = top + rowH / 2 + big * 0.34;
+    if (i % 2 === 1) {
+      ctx.fillStyle = C.panel;
+      ctx.fillRect(PAD - 20, top + 2, W - PAD * 2 + 40, rowH - 2);
+    }
+    const last = i === n - 1;
+    ctx.textAlign = 'right';
+    ctx.font = `700 ${big}px ${DISPLAY}`;
+    ctx.fillStyle = last ? C.y : C.ink;
+    ctx.fillText(r.clock, clockX, base);
+    const clockW = ctx.measureText('00:00').width;
+    ctx.textAlign = 'left';
+    const nameW = W - PAD * 2 - clockW - 40;
+    const nm = fit(ctx, r.name.toUpperCase(), (px) => `600 ${px}px ${DISPLAY}`, nameW, Math.round(big * 0.8), 26, 1);
+    ctx.font = `600 ${nm.px}px ${DISPLAY}`;
+    ctx.fillStyle = last ? C.y : C.ink;
+    const sub = `${r.km != null ? `KM ${String(r.km).replace('.', ',')} · ` : ''}${r.elapsed} · +${r.seg}`;
+    const twoLine = rowH >= 70;
+    ctx.fillText(nm.lines[0], PAD, twoLine ? base - small * 0.9 : base);
+    if (twoLine) {
+      ctx.font = `400 ${small}px ${SANS}`;
+      ctx.fillStyle = C.ink2;
+      ctx.fillText(sub, PAD, base + small * 0.55);
+    }
+    ctx.fillStyle = C.line;
+    ctx.fillRect(PAD, top + rowH, W - PAD * 2, 2);
+  });
+
+  // Footer
+  ctx.font = `400 24px ${SANS}`;
+  ctx.fillStyle = C.ink3;
+  ctx.fillText(fit(ctx, d.basis, (px) => `400 ${px}px ${SANS}`, W - PAD * 2, 24, 18, 1).lines[0], PAD, H - 160);
+  ctx.fillStyle = C.y;
+  ctx.fillRect(0, H - 128, W, 6);
+  mark(ctx, PAD, H - 92, 44);
+  ctx.font = `600 30px ${SANS}`;
+  ctx.fillStyle = C.ink;
+  ctx.fillText(d.url, PAD + 62, H - 58);
+  return cv;
+}
+
 export function toBlob(cv: HTMLCanvasElement): Promise<Blob> {
   return new Promise((ok, fail) => cv.toBlob((b) => (b ? ok(b) : fail(new Error('Gagal membuat gambar'))), 'image/png'));
 }

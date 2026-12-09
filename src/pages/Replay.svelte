@@ -18,6 +18,8 @@
   import { loadLeaflet, baseMap } from '../lib/basemap';
   import { dur, clock, num, multiDay, SEX_LABEL } from '../lib/format';
   import { theme } from '../lib/theme.svelte';
+  import { me } from '../lib/me.svelte';
+  import VideoDialog from '../components/VideoDialog.svelte';
 
   let { race, bib }: { race: Race; bib: string | null } = $props();
 
@@ -46,7 +48,10 @@
   const clk = (s: number | null) => clock(race.gun, s, multi);
 
   // One highlighted runner, or a group (comma-separated BIBs) whose first member leads.
-  const bibs = $derived(bibList(bib));
+  // Without a BIB in the address, the visitor's saved BIB ("Ini saya") is highlighted.
+  const meBib = $derived(bib ? null : me.bibIn(race.cat));
+  const bibs = $derived(bibList(bib ?? meBib));
+  let videoOpen = $state(false);
   const group = $derived(bibs.map((b) => race.byBib.get(b)).filter((r): r is Runner => !!r).slice(0, 8));
   const missing = $derived(bibs.filter((b) => !race.byBib.has(b)));
   const isGroup = $derived(group.length > 1);
@@ -609,7 +614,7 @@
       {/if}
     </div>
     <button class="btn" type="submit">Sorot</button>
-    {#if selected}
+    {#if selected && !meBib}
       <button class="btn ghost" type="button" onclick={() => select(null)}>Hapus</button>
     {/if}
   </form>
@@ -705,6 +710,7 @@
       <div class="acts no-print">
         <label class="follow"><input type="checkbox" bind:checked={follow} /> Ikuti {shortName(group[0].name)}</label>
         <a href={href('grup', race.cat, bib)}>Halaman grup</a>
+        <button class="btn" type="button" onclick={() => (videoOpen = true)}>Buat video</button>
         <button class="btn ghost" type="button" onclick={copyLink}>{copied ? 'Tautan disalin' : 'Salin tautan'}</button>
       </div>
     </div>
@@ -712,7 +718,7 @@
     {@const tr = tracks[selIdx]}
     <div class="selcard">
       <div class="who">
-        <span class="label">BIB {selected.bib} · {SEX_LABEL[selected.sex]}</span>
+        <span class="label">BIB {selected.bib} · {SEX_LABEL[selected.sex]}{me.is(race.cat, selected.bib) ? ' · kamu' : ''}</span>
         <span class="sname-big">{selected.name}</span>
         <span>
           {#if selRank >= 0}Posisi <b>{num(selRank + 1)}</b> dari {num(board.length)}{sexF === 'all' ? '' : ` ${SEX_LABEL[sexF].toLowerCase()}`}
@@ -722,9 +728,13 @@
       <div class="acts no-print">
         <label class="follow"><input type="checkbox" bind:checked={follow} /> Ikuti di peta</label>
         <a href={href('rapor', race.cat, selected.bib)}>Rapor lengkap</a>
+        <button class="btn" type="button" onclick={() => (videoOpen = true)}>Buat video</button>
         <button class="btn ghost" type="button" onclick={copyLink}>{copied ? 'Tautan disalin' : 'Salin tautan'}</button>
       </div>
     </div>
+  {/if}
+  {#if videoOpen && route && group.length}
+    <VideoDialog {race} {route} runners={group} onclose={() => (videoOpen = false)} />
   {/if}
 
   <div class="legend">

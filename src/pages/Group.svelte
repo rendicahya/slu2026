@@ -4,6 +4,7 @@
   import { dur, clock, delta, num, multiDay, STATUS_LABEL, SEX_LABEL } from '../lib/format';
   import { officialRank, gateRank, lastGate, companions } from '../lib/stats';
   import RankChart from '../components/RankChart.svelte';
+  import { me } from '../lib/me.svelte';
 
   let { race, bib }: { race: Race; bib: string | null } = $props();
 
@@ -28,6 +29,14 @@
 
   function remove(r: Runner) {
     setGroup(members.filter((m) => m !== r).map((m) => m.bib));
+  }
+
+  const mine = $derived(race.byBib.get(me.bibIn(race.cat) ?? '') ?? null);
+
+  /** The visitor's group: themselves and the runners they spent the race with. */
+  function fromMe() {
+    if (!mine) return;
+    setGroup([mine.bib, ...companions(race, mine, MAX - 1).map((c) => c.runner.bib)]);
   }
 
   function example() {
@@ -195,7 +204,10 @@
     {/each}
   </div>
   <div class="acts no-print">
-    <a class="btn linkbtn" href={href('replay', race.cat, members.map((m) => m.bib).join(','))}>Replay grup</a>
+    <a class="btn linkbtn" href={href('replay', race.cat, members.map((m) => m.bib).join(','))}>Replay & video grup</a>
+    {#if mine && !members.includes(mine) && !full}
+      <button class="btn ghost" type="button" onclick={() => add(mine)}>Tambahkan saya</button>
+    {/if}
     <button class="btn ghost" type="button" onclick={copyLink}>{copied ? 'Tautan disalin' : 'Salin tautan grup'}</button>
     <button class="btn ghost" type="button" onclick={() => setGroup([])}>Kosongkan</button>
   </div>
@@ -311,6 +323,12 @@
   </section>
 {:else}
   <section class="section empty">
+    {#if mine}
+      <p class="startme">
+        <button class="btn" type="button" onclick={fromMe}>Mulai dari saya</button>
+        <span class="muted">{mine.name} bersama teman seperjalanannya, lalu tambah atau keluarkan anggota.</span>
+      </p>
+    {/if}
     <p class="muted">
       Belum ada anggota. Cari nama atau ketik beberapa BIB sekaligus (mis. <b>1201, 1305, 1422</b>), lalu bagikan
       tautannya ke grup. Atau
@@ -512,6 +530,14 @@
 
   .empty {
     padding: 40px 0;
+  }
+
+  .startme {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
   }
 
   .note {

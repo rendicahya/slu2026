@@ -1,6 +1,6 @@
 <script lang="ts">
   import { CATEGORIES, loadRace, findRunners, type Category, type Race, type Runner } from '../lib/race';
-  import { router, href } from '../lib/router.svelte';
+  import { router, href, planSlug } from '../lib/router.svelte';
   import { dur, clock, delta, pct, num, km, STATUS_LABEL, SEX_LABEL, multiDay } from '../lib/format';
   import {
     officialRank,
@@ -22,6 +22,8 @@
   import { passes, segmentBoards, segmentPlaces, pacing, rivals, twin, climber, PACE_LABEL } from '../lib/insights';
   import { loadRoute, segmentShape, type Route } from '../lib/route';
   import { drawCard, toBlob, type CardData, type CardFormat } from '../lib/card';
+  import { me } from '../lib/me.svelte';
+  import VideoDialog from '../components/VideoDialog.svelte';
 
   let { race, bib }: { race: Race; bib: string | null } = $props();
 
@@ -394,6 +396,25 @@
     return `${race.gates[s.from].name} → ${race.gates[s.to].name}`;
   }
 
+  // ---- "Ini saya" and the replay video
+  const isMe = $derived(!!runner && me.is(race.cat, runner.bib));
+  let justSaved = $state(false);
+  let videoOpen = $state(false);
+  $effect(() => {
+    void runner;
+    justSaved = false;
+    videoOpen = false;
+  });
+  function toggleMe() {
+    if (!runner) return;
+    if (isMe) me.clear();
+    else {
+      me.set({ cat: race.cat, bib: runner.bib, name: runner.name });
+      justSaved = true;
+    }
+  }
+  const mine = $derived(me.current);
+
   const hist = $derived(finishBins(race));
   const tol = $derived(TOGETHER_TOL[race.cat]);
 </script>
@@ -447,6 +468,15 @@
   </form>
 </section>
 
+{#if !bib && mine}
+  <section class="section minebox no-print">
+    <p>
+      Rapormu: <a href={href('rapor', mine.cat, mine.bib)}><b>{mine.name}</b></a>
+      <span class="faint">· {mine.cat} · BIB {mine.bib}</span>
+    </p>
+  </section>
+{/if}
+
 {#if bib && !runner}
   <section class="section">
     <p>
@@ -470,10 +500,26 @@
     </div>
     <div class="acts no-print">
       <button class="btn" type="button" onclick={openCard}>Kartu rapor</button>
+      <button class="btn ghost" type="button" onclick={() => (videoOpen = true)} disabled={!route}>Video replay</button>
       <a class="btn ghost linkbtn" href={href('replay', race.cat, runner.bib)}>Replay massal</a>
       <button class="btn ghost" type="button" onclick={copyLink}>{copied ? 'Tautan disalin' : 'Salin tautan'}</button>
+      <button
+        class="btn ghost mebtn"
+        type="button"
+        aria-pressed={isMe}
+        title={isMe ? 'Hapus tanda dari perangkat ini' : 'Simpan di perangkat ini supaya rapormu langsung terbuka dan kamu tersorot di halaman lain'}
+        onclick={toggleMe}>{isMe ? '✓ Ini saya' : 'Ini saya'}</button>
     </div>
   </section>
+  {#if isMe && justSaved}
+    <p class="note saved no-print">
+      Tersimpan di perangkat ini saja (tidak dikirim ke mana pun). Mulai sekarang aplikasi langsung membuka rapormu,
+      dan kamu tersorot di Replay, Grup, Rencana split, dan Analisis.
+    </p>
+  {/if}
+  {#if videoOpen && route}
+    <VideoDialog {race} {route} runners={[runner]} onclose={() => (videoOpen = false)} />
+  {/if}
 
   <dialog class="cardlg" bind:this={dialog} onclose={() => (cardOpen = false)} aria-label="Kartu rapor">
     {#if cardOpen}
@@ -536,6 +582,10 @@
         <div class="s">finisher; {pct(finishPct.sex)} sesama {SEX_LABEL[runner.sex].toLowerCase()}</div>
       </div>
     </div>
+    <p class="note planlink no-print">
+      Lomba berikutnya: <a href={href('rencana', race.cat, planSlug(runner.t[race.fin] as number, runner.bib))}
+        >bandingkan split ini dengan pace band target</a>, lalu geser targetnya.
+    </p>
   {:else if stop}
     <div class="grid-stats">
       <div>
@@ -1143,6 +1193,27 @@
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
+  }
+
+  .mebtn[aria-pressed='true'] {
+    border-color: var(--accent);
+    color: var(--ink);
+  }
+
+  .saved {
+    margin: -4px 0 16px;
+    padding: 10px 14px;
+    border-left: 4px solid var(--accent);
+    background: var(--field-2);
+  }
+
+  .minebox {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .planlink {
+    margin-top: 10px;
   }
 
   .linkbtn {
