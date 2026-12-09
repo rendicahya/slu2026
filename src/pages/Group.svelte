@@ -139,7 +139,7 @@
 
 <section class="intro">
   <div>
-    <h1>Grup</h1>
+    <h1>Bandingkan grup</h1>
     <p class="lede">
       Kumpulkan teman satu komunitas atau rombongan, sampai {MAX} pelari {race.cat}: klasemen grup, posisi semua anggota
       dalam satu grafik, siapa tercepat di tiap segmen, dan replay dengan seluruh grup disorot. Tautannya bisa dibagikan.

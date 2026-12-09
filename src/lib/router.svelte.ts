@@ -2,8 +2,8 @@
 
 import { CATEGORIES, type Category } from './race';
 
-export type Page = 'rapor' | 'replay' | 'grup' | 'prediksi' | 'rencana' | 'lomba' | 'analisis' | 'data';
-const PAGES: Page[] = ['rapor', 'replay', 'grup', 'prediksi', 'rencana', 'lomba', 'analisis', 'data'];
+export type Page = 'beranda' | 'rapor' | 'replay' | 'grup' | 'prediksi' | 'rencana' | 'lomba' | 'analisis' | 'data';
+const PAGES: Page[] = ['beranda', 'rapor', 'replay', 'grup', 'prediksi', 'rencana', 'lomba', 'analisis', 'data'];
 
 export interface Route {
   page: Page;
@@ -14,7 +14,7 @@ export interface Route {
 function parse(hash: string): Route {
   const [page, cat, bib] = hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   return {
-    page: PAGES.includes(page as Page) ? (page as Page) : 'rapor',
+    page: PAGES.includes(page as Page) ? (page as Page) : 'beranda',
     cat: CATEGORIES.includes(cat as Category) ? (cat as Category) : '50K',
     bib: bib || null,
   };

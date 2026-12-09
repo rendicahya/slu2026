@@ -13,22 +13,55 @@
   import Overview from './pages/Overview.svelte';
   import Analysis from './pages/Analysis.svelte';
   import About from './pages/About.svelte';
+  import Home from './pages/Home.svelte';
 
-  const NAV: { page: Page; label: string; short: string }[] = [
-    { page: 'rapor', label: 'Rapor pelari', short: 'Rapor' },
-    { page: 'replay', label: 'Replay lomba', short: 'Replay' },
-    { page: 'grup', label: 'Grup', short: 'Grup' },
-    { page: 'prediksi', label: 'Prediksi', short: 'Prediksi' },
-    { page: 'rencana', label: 'Rencana split', short: 'Rencana' },
-    { page: 'lomba', label: 'Ringkasan lomba', short: 'Ringkasan' },
-    { page: 'analisis', label: 'Analisis', short: 'Analisis' },
-    { page: 'data', label: 'Tentang data', short: 'Data' },
+  // Five sections; the ones holding several pages show them as sub-tabs under the header.
+  const NAV: { label: string; pages: { page: Page; label: string }[] }[] = [
+    { label: 'Beranda', pages: [{ page: 'beranda', label: 'Beranda' }] },
+    {
+      label: 'Rapor',
+      pages: [
+        { page: 'rapor', label: 'Rapor pelari' },
+        { page: 'grup', label: 'Bandingkan grup' },
+      ],
+    },
+    { label: 'Replay', pages: [{ page: 'replay', label: 'Replay lomba' }] },
+    {
+      label: 'Rencana',
+      pages: [
+        { page: 'rencana', label: 'Rencana split' },
+        { page: 'prediksi', label: 'Prediksi finish' },
+      ],
+    },
+    {
+      label: 'Statistik',
+      pages: [
+        { page: 'lomba', label: 'Ringkasan' },
+        { page: 'analisis', label: 'Analisis' },
+        { page: 'data', label: 'Tentang data' },
+      ],
+    },
   ];
 
-  // A bare visit opens the visitor's own report when they saved one.
-  if (me.current && !/^#\/?[a-z]/.test(location.hash)) router.go('rapor', me.current.cat, me.current.bib, true);
-
   const route = $derived(router.route);
+  const section = $derived(NAV.find((n) => n.pages.some((p) => p.page === route.page)) ?? NAV[0]);
+  const home = $derived(route.page === 'beranda');
+
+  // Moving between a report and the group view keeps the runner(s) in view.
+  function subHref(p: Page): string {
+    const bibs = route.bib?.split(',').filter(Boolean) ?? [];
+    if (p === 'grup' && route.page === 'rapor') return href(p, route.cat, bibs[0] ?? me.bibIn(route.cat));
+    if (p === 'rapor' && route.page === 'grup') return href(p, route.cat, bibs[0] ?? me.bibIn(route.cat));
+    return href(p, route.cat);
+  }
+
+  function topHref(n: (typeof NAV)[number]): string {
+    const p = n.pages[0].page;
+    // From home (no category chosen) the tabs open the visitor's own category.
+    const cat = home && me.current ? me.current.cat : route.cat;
+    // The report tab opens the visitor's own report when it is in this category.
+    return href(p, cat, p === 'rapor' ? me.bibIn(cat) : null);
+  }
   // Raw: the race is immutable and identity comparisons between runners must hold.
   let race = $state.raw<Race | null>(null);
   let error = $state<string | null>(null);
@@ -76,14 +109,14 @@
 
 <header class="top">
   <div class="wrap bar">
-    <a class="brand" href={href('rapor', route.cat)}>
+    <a class="brand" href={href('beranda', route.cat)} aria-label="Lawu Splits, beranda">
       <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
         <rect width="32" height="32" rx="7" fill="var(--accent)" />
         <path d="M4 25 L13 10 L17.5 17 L20.5 13 L28 25 Z" fill="var(--on-accent)" />
       </svg>
       <span class="word"><b>Lawu Splits</b><span class="yr">SLU 2026</span></span>
     </a>
-    <div class="cats" role="group" aria-label="Kategori">
+    <div class="cats" class:hidden={home} role="group" aria-label="Kategori">
       <span class="label">Kategori</span>
       <div class="seg">
         {#each CATEGORIES as c (c)}
@@ -142,9 +175,8 @@
     </div>
   </div>
   <nav class="wrap tabs" aria-label="Halaman" bind:this={tabs}>
-    {#each NAV as n (n.page)}
-      <a href={href(n.page, route.cat)} aria-current={route.page === n.page ? 'page' : undefined}
-        ><span class="long">{n.label}</span><span class="short">{n.short}</span></a>
+    {#each NAV as n (n.label)}
+      <a href={topHref(n)} aria-current={section === n ? 'page' : undefined}>{n.label}</a>
     {/each}
   </nav>
 </header>
@@ -169,6 +201,16 @@
 {/if}
 
 <main class="wrap">
+  {#if home}
+    <Home />
+  {:else}
+  {#if section.pages.length > 1}
+    <nav class="subnav no-print" aria-label="{section.label}">
+      {#each section.pages as p (p.page)}
+        <a href={subHref(p.page)} aria-current={route.page === p.page ? 'page' : undefined}>{p.label}</a>
+      {/each}
+    </nav>
+  {/if}
   {#if error}
     <p class="state">{error}. Coba muat ulang halaman.</p>
   {:else if !ready || !race}
@@ -194,6 +236,7 @@
     {:else}
       <About {race} />
     {/if}
+  {/if}
   {/if}
 </main>
 
@@ -447,8 +490,42 @@
     border-color: var(--accent);
   }
 
-  .short {
-    display: none;
+  .cats.hidden {
+    visibility: hidden;
+  }
+
+  .subnav {
+    display: flex;
+    gap: 6px;
+    padding-top: 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .subnav a {
+    padding: 6px 14px;
+    border: 1px solid var(--line-2);
+    border-radius: 17px;
+    color: var(--ink-2);
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .subnav a:hover {
+    color: var(--ink);
+    border-color: var(--ink-3);
+  }
+
+  .subnav a[aria-current='page'] {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--bg);
+  }
+
+  .subnav + .meta {
+    padding-top: 12px;
   }
 
   @media (max-width: 640px) {
@@ -520,21 +597,21 @@
       padding: 0;
       height: 40px;
     }
-    /* Eight tabs don't fit a phone: they scroll sideways, the edge fades to hint at more. */
+    /* Five tabs share the phone's width evenly. */
     .tabs {
-      gap: 20px;
-      padding-right: 32px;
-      mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+      gap: 0;
+      justify-content: space-between;
     }
     .tabs a {
       padding: 10px 0 11px;
       font-size: 14.5px;
     }
-    .long {
+    /* No category picker on the home page: no empty row either. */
+    .cats.hidden {
       display: none;
     }
-    .short {
-      display: inline;
+    .subnav a {
+      padding: 9px 14px;
     }
   }
 
