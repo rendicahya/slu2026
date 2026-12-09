@@ -2,7 +2,17 @@
   import { onMount, onDestroy } from 'svelte';
   import type { Race, Runner } from '../lib/race';
   import type { Route } from '../lib/route';
-  import { makeScene, record, videoFormat, VW, VH, type Scene } from '../lib/video';
+  import {
+    makeScene,
+    record,
+    videoFormat,
+    VW,
+    VH,
+    VIDEO_THEMES,
+    THEME_NAMES,
+    type Scene,
+    type VideoThemeId,
+  } from '../lib/video';
 
   let { race, route, runners, onclose }: { race: Race; route: Route; runners: Runner[]; onclose: () => void } =
     $props();
@@ -27,11 +37,43 @@
       error = 'Browser ini belum bisa merekam video. Coba Chrome, Edge, Safari, atau Firefox versi terbaru.';
       return;
     }
-    scene = await makeScene(race, route, runners);
-    // Preview: the last frame, where everyone has arrived.
-    if (canvas) scene.draw(canvas.getContext('2d') as CanvasRenderingContext2D, scene.frames - 1);
+    await prepare();
     phase = 'idle';
   });
+
+  const THEME_KEY = 'slu-video-theme';
+  const themeIds = Object.keys(VIDEO_THEMES) as VideoThemeId[];
+  const saved = (() => {
+    try {
+      return localStorage.getItem(THEME_KEY);
+    } catch {
+      return null;
+    }
+  })();
+  let theme = $state<VideoThemeId>(themeIds.includes(saved as VideoThemeId) ? (saved as VideoThemeId) : 'terang');
+
+  async function prepare() {
+    scene = await makeScene(race, route, runners, theme);
+    // Preview: the last frame, where everyone has arrived.
+    if (canvas) scene.draw(canvas.getContext('2d') as CanvasRenderingContext2D, scene.frames - 1);
+  }
+
+  async function pick(id: VideoThemeId) {
+    if (id === theme || phase === 'recording' || phase === 'prep') return;
+    theme = id;
+    try {
+      localStorage.setItem(THEME_KEY, id);
+    } catch {
+      /* private mode */
+    }
+    // A video made in the old theme no longer matches the preview.
+    if (url) URL.revokeObjectURL(url);
+    url = null;
+    file = null;
+    phase = 'prep';
+    await prepare();
+    phase = 'idle';
+  }
 
   onDestroy(() => {
     abort?.abort();
@@ -94,6 +136,23 @@
         Video 9:16 (1080 × 1920), sekitar {scene ? Math.round(scene.seconds) : 22} detik:
         {group ? `${runners.length} anggota grup` : runners[0].name} bergerak di rute bersama semua pelari {race.cat}.
       </p>
+      {#if fmt}
+        <div class="themes" role="radiogroup" aria-label="Tema warna video">
+          {#each themeIds as id (id)}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={theme === id}
+              class:on={theme === id}
+              disabled={phase === 'recording'}
+              onclick={() => pick(id)}
+            >
+              <i style:background={VIDEO_THEMES[id].bg} style:border-color={VIDEO_THEMES[id].line}></i>
+              {THEME_NAMES[id]}
+            </button>
+          {/each}
+        </div>
+      {/if}
       {#if phase === 'recording'}
         <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(progress * 100)}>
           <i style:width="{progress * 100}%"></i>
@@ -183,6 +242,48 @@
 
   .small {
     font-size: 13px;
+  }
+
+  .themes {
+    display: flex;
+    gap: 6px;
+  }
+
+  .themes button {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 8px;
+    border: 1px solid var(--line-2);
+    border-radius: 4px;
+    background: var(--surface);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .themes button.on {
+    border-color: var(--ink);
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: inset 0 0 0 1px var(--ink);
+  }
+
+  .themes button:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  .themes i {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1px solid;
+    flex: none;
   }
 
   .err {

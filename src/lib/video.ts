@@ -3,15 +3,87 @@
 import type { Race, Runner } from './race';
 import { trackOf, trackAt, standings, pointAtEffort, type Route, type Track, type TrackState } from './route';
 import { clock, dur, num, multiDay } from './format';
-import { CARD_COLORS as C, loadCardFonts, fit, drawLabel, drawMark, DISPLAY, SANS } from './card';
+import { loadCardFonts, fit, drawLabel, drawMark, DISPLAY, SANS } from './card';
 import { shortName } from './me.svelte';
 
 export const VW = 1080;
 export const VH = 1920;
 export const FPS = 30;
 const PAD = 72;
-/** The dark-theme group palette (app.css --g1…--g8): the video is always dark. */
-export const GROUP_DARK = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+export interface VideoTheme {
+  bg: string;
+  panel: string;
+  line: string;
+  route: string;
+  ink: string;
+  ink2: string;
+  ink3: string;
+  /** The clock, the single runner's trail and marker, the progress bar. */
+  hi: string;
+  clock: string;
+  mast: string;
+  mastInk: string;
+  /** An edge around the markers where the surface is light, so even pale fills hold. */
+  edge: string | null;
+  /** Group members, in fixed order. */
+  group: string[];
+}
+
+export const VIDEO_THEMES = {
+  // The app's light theme (app.css :root), with its black masthead.
+  terang: {
+    bg: '#f6f4ee',
+    panel: '#ebe8e0',
+    line: '#d1ccbf',
+    route: '#bdb8ab',
+    ink: '#161512',
+    ink2: '#57544c',
+    ink3: '#8b877c',
+    hi: '#e8b923',
+    clock: '#161512',
+    mast: '#111110',
+    mastInk: '#f3f1ea',
+    edge: '#161512',
+    group: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'],
+  },
+  // The report card's look; the group palette is the app's dark theme (app.css --g1…--g8).
+  gelap: {
+    bg: '#111110',
+    panel: '#1d1c1a',
+    line: '#34322d',
+    route: '#34322d',
+    ink: '#f3f1ea',
+    ink2: '#a9a59a',
+    ink3: '#77736a',
+    hi: '#f5cd47',
+    clock: '#f5cd47',
+    mast: '#111110',
+    mastInk: '#f3f1ea',
+    edge: null,
+    group: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'],
+  },
+  // The race posters' yellow. Group colours are darker steps, validated against this surface.
+  kuning: {
+    bg: '#f5cd47',
+    panel: '#e8b923',
+    line: '#d9ad1f',
+    route: '#b38b10',
+    ink: '#161512',
+    ink2: '#3f3a26',
+    ink3: '#6b5a1c',
+    hi: '#161512',
+    clock: '#161512',
+    mast: '#111110',
+    mastInk: '#f3f1ea',
+    edge: '#161512',
+    group: ['#1f5fb8', '#c4471a', '#008a6e', '#7a4600', '#b8336a', '#2a7a00', '#5a3fc4', '#a8262b'],
+  },
+} satisfies Record<string, VideoTheme>;
+export type VideoThemeId = keyof typeof VIDEO_THEMES;
+/** Brand yellow, in the black masthead of every theme. */
+const Y = '#f5cd47';
+const ON_Y = '#161512';
+export const THEME_NAMES: Record<VideoThemeId, string> = { terang: 'Terang', gelap: 'Gelap', kuning: 'Kuning' };
 
 const INTRO = 1 * FPS;
 const ANIM = 18 * FPS;
@@ -32,12 +104,18 @@ export interface Scene {
 }
 
 /** Everything that does not change between frames is computed (and painted) once. */
-export async function makeScene(race: Race, route: Route, members: Runner[]): Promise<Scene> {
+export async function makeScene(
+  race: Race,
+  route: Route,
+  members: Runner[],
+  theme: VideoThemeId = 'terang',
+): Promise<Scene> {
+  const C: VideoTheme = VIDEO_THEMES[theme];
   await loadCardFonts();
   const tracks = race.runners.map((r) => trackOf(route, r));
   const idx = members.map((m) => race.runners.indexOf(m));
   const group = members.length > 1;
-  const colorOf = (k: number) => (group ? GROUP_DARK[k % GROUP_DARK.length] : C.y);
+  const colorOf = (k: number) => (group ? C.group[k % C.group.length] : C.hi);
 
   // Time span: from just before the members start to a little after the last of them stops.
   const first = Math.min(...idx.map((i) => tracks[i].ts[0]));
@@ -85,29 +163,31 @@ export async function makeScene(race: Race, route: Route, members: Runner[]): Pr
   function paintStatic(ctx: CanvasRenderingContext2D) {
     ctx.fillStyle = C.bg;
     ctx.fillRect(0, 0, VW, VH);
-    // Masthead
+    // Masthead, black as in the app
+    ctx.fillStyle = C.mast;
+    ctx.fillRect(0, 0, VW, MAST);
     drawMark(ctx, PAD, 46, 56);
     ctx.font = `700 50px ${DISPLAY}`;
-    ctx.fillStyle = C.ink;
+    ctx.fillStyle = C.mastInk;
     ctx.fillText('LAWU SPLITS', PAD + 74, 93);
     const bw = ctx.measureText('LAWU SPLITS').width;
     ctx.font = `600 30px ${DISPLAY}`;
-    ctx.fillStyle = C.y;
+    ctx.fillStyle = Y;
     ctx.letterSpacing = '2px';
     ctx.fillText('SLU 2026', PAD + 74 + bw + 14, 93);
     ctx.letterSpacing = '0px';
     ctx.font = `700 52px ${DISPLAY}`;
     const cw = ctx.measureText(race.cat).width + 36;
-    ctx.fillStyle = C.y;
+    ctx.fillStyle = Y;
     ctx.fillRect(VW - PAD - cw, 40, cw, 66);
-    ctx.fillStyle = C.onY;
+    ctx.fillStyle = ON_Y;
     ctx.fillText(race.cat, VW - PAD - cw + 18, 92);
-    ctx.fillStyle = C.y;
+    ctx.fillStyle = Y;
     ctx.fillRect(0, MAST, VW, 6);
 
     // Who
     let y = 214;
-    drawLabel(ctx, group ? `Replay grup · ${members.length} pelari` : `Replay · BIB ${members[0].bib}`, PAD, y);
+    drawLabel(ctx, group ? `Replay grup · ${members.length} pelari` : `Replay · BIB ${members[0].bib}`, PAD, y, C.ink2);
     if (group) {
       // Two columns of coloured names.
       const colW = (VW - PAD * 2) / 2;
@@ -137,7 +217,7 @@ export async function makeScene(race: Race, route: Route, members: Runner[]): Pr
     ctx.lineCap = 'round';
     ctx.beginPath();
     for (let i = 0; i < n; i++) (i ? ctx.lineTo : ctx.moveTo).call(ctx, rx[i], ry[i]);
-    ctx.strokeStyle = C.line;
+    ctx.strokeStyle = C.route;
     ctx.lineWidth = 7;
     ctx.stroke();
     for (const gi of route.gates) {
@@ -178,7 +258,7 @@ export async function makeScene(race: Race, route: Route, members: Runner[]): Pr
     ctx.stroke();
 
     // Footer
-    ctx.fillStyle = C.y;
+    ctx.fillStyle = C.hi;
     ctx.fillRect(0, VH - 112, VW, 5);
     ctx.font = `600 28px ${SANS}`;
     ctx.fillStyle = C.ink;
@@ -202,6 +282,11 @@ export async function makeScene(race: Race, route: Route, members: Runner[]): Pr
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fillStyle = fill;
     ctx.fill();
+    if (C.edge) {
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = C.edge;
+      ctx.stroke();
+    }
   }
 
   function where(tr: Track, st: TrackState, rank: number, of: number): string {
@@ -220,7 +305,7 @@ export async function makeScene(race: Race, route: Route, members: Runner[]): Pr
 
     // Clock
     ctx.font = `700 132px ${DISPLAY}`;
-    ctx.fillStyle = C.y;
+    ctx.fillStyle = C.clock;
     const ck = clock(race.gun, t, multi);
     ctx.fillText(ck, PAD - 3, CLOCK_Y);
     const cw = ctx.measureText(ck).width;
@@ -257,7 +342,7 @@ export async function makeScene(race: Race, route: Route, members: Runner[]): Pr
       ctx.moveTo(rx[0], ry[0]);
       for (let i = 1; i <= Math.floor(at); i++) ctx.lineTo(rx[i], ry[i]);
       ctx.lineTo(...mapAt(at));
-      ctx.strokeStyle = C.y;
+      ctx.strokeStyle = C.hi;
       ctx.lineWidth = 7;
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
@@ -309,7 +394,7 @@ export async function makeScene(race: Race, route: Route, members: Runner[]): Pr
       const rows = idx
         .map((i, k) => ({ i, k, rank: rankOf.get(tracks[i]) ?? Infinity }))
         .sort((a, b) => a.rank - b.rank);
-      drawLabel(ctx, 'Urutan grup', PAD, INFO_Y - 22);
+      drawLabel(ctx, 'Urutan grup', PAD, INFO_Y - 22, C.ink2);
       rows.forEach((r, j) => {
         const x = PAD + Math.floor(j / 4) * colW;
         const y = INFO_Y + 24 + (j % 4) * 42;
@@ -339,7 +424,7 @@ export async function makeScene(race: Race, route: Route, members: Runner[]): Pr
       const i = idx[0];
       const st = states[i];
       const rank = rankOf.get(tracks[i]) ?? 0;
-      drawLabel(ctx, `KM ${num(pts[i].km, 1)}${st.phase === 'moving' && st.next !== null ? ` · menuju ${race.gates[st.next].name}` : ''}`, PAD, INFO_Y - 22);
+      drawLabel(ctx, `KM ${num(pts[i].km, 1)}${st.phase === 'moving' && st.next !== null ? ` · menuju ${race.gates[st.next].name}` : ''}`, PAD, INFO_Y - 22, C.ink2);
       ctx.font = `700 92px ${DISPLAY}`;
       ctx.fillStyle = C.ink;
       ctx.fillText(where(tracks[i], st, rank, order.length).toUpperCase(), PAD, INFO_Y + 84);
@@ -349,7 +434,7 @@ export async function makeScene(race: Race, route: Route, members: Runner[]): Pr
     const prog = Math.min(1, Math.max(0, (frame - INTRO) / ANIM));
     ctx.fillStyle = C.line;
     ctx.fillRect(PAD, VH - 140, VW - PAD * 2, 6);
-    ctx.fillStyle = C.y;
+    ctx.fillStyle = C.hi;
     ctx.fillRect(PAD, VH - 140, (VW - PAD * 2) * prog, 6);
   }
 
