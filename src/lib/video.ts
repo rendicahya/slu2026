@@ -191,6 +191,7 @@ export async function makeScene(race: Race, route: Route, members: Runner[]): Pr
   }
 
   const states: TrackState[] = new Array(tracks.length);
+  const lastScanOf = (tr: Track) => tr.ts[tr.ts.length - 1];
 
   function marker(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string) {
     ctx.beginPath();
@@ -204,7 +205,8 @@ export async function makeScene(race: Race, route: Route, members: Runner[]): Pr
   }
 
   function where(tr: Track, st: TrackState, rank: number, of: number): string {
-    if (st.phase === 'finished') return `Finish ${dur(tr.ts[tr.ts.length - 1], false)}`;
+    // With seconds: rounded to the minute, a finish 2 s inside the cut-off reads as on it.
+    if (st.phase === 'finished') return `Finish ${dur(tr.ts[tr.ts.length - 1])}`;
     if (st.phase === 'stopped') return `Berhenti di ${race.gates[tr.gates[tr.gates.length - 1]].name}`;
     if (st.phase === 'before') return 'Menunggu start';
     return `Posisi ${num(rank)} dari ${num(of)}`;
@@ -323,7 +325,14 @@ export async function makeScene(race: Race, route: Route, members: Runner[]): Pr
         ctx.font = `400 24px ${SANS}`;
         ctx.fillStyle = C.ink2;
         const st = states[r.i];
-        const tail = st.phase === 'moving' || st.phase === 'finished' ? `#${num(r.rank)} · KM ${num(pts[r.i].km, 1)}` : st.phase === 'stopped' ? 'berhenti' : 'belum start';
+        const tail =
+          st.phase === 'finished'
+            ? `#${num(r.rank)} · finish ${dur(lastScanOf(tracks[r.i]))}`
+            : st.phase === 'moving'
+              ? `#${num(r.rank)} · KM ${num(pts[r.i].km, 1)}`
+              : st.phase === 'stopped'
+                ? 'berhenti'
+                : 'belum start';
         ctx.fillText(tail, x + 44 + w, y);
       });
     } else {
