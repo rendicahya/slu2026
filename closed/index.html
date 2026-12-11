@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#111110" />
+    <link rel="icon" type="image/svg+xml" href="/slu2026/favicon.svg" />
+    <title>Lawu Splits — Ditutup</title>
+    <style>
+      html, body { margin: 0; height: 100%; }
+      body {
+        display: grid; place-items: center;
+        background: #111110; color: #f3f1ea;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        text-align: center; padding: 24px; box-sizing: border-box;
+      }
+      .mark { width: 56px; height: 56px; margin: 0 auto 24px; display: block; }
+      h1 { margin: 0; font-size: clamp(28px, 6vw, 44px); font-weight: 800; letter-spacing: -0.02em; }
+      p { margin: 12px 0 0; font-size: 18px; color: #a9a59a; }
+      .rule { width: 48px; height: 4px; background: #f5cd47; margin: 20px auto 0; border-radius: 2px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#f5cd47"/><path d="M4 25 L13 10 L17.5 17 L20.5 13 L28 25 Z" fill="#161512"/></svg>
+      <h1>Lawu Splits</h1>
+      <div class="rule"></div>
+      <p>Situs ini telah ditutup.</p>
+    </main>
+    <script>
+      // Remove the old app's offline cache and service worker on browsers that still have them.
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); });
+      }
+      if (window.caches) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); });
+    </script>
+  </body>
+</html>

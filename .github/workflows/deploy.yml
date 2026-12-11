@@ -18,18 +18,15 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # The site is closed: only the closed/ page is published (no app, no data).
+      # To bring the app back, restore the npm ci / check / test / build steps and upload dist.
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run check
-      - run: npm test
-      - run: npm run build
+      - run: |
+          cp public/favicon.svg closed/
+          cp closed/index.html closed/404.html
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: closed
 
   deploy:
     needs: build
