@@ -9,6 +9,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: write
 
 concurrency:
   group: pages
@@ -18,8 +19,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # The site root shows only the closed/ page; the app is published at an unlisted path
-      # (the base in vite.config.ts).
+      # The site root shows only the closed/ page; the app is published at an unlisted path taken
+      # from the APP_PATH secret, so the path is never in the repo (and is masked in the logs).
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -28,15 +29,21 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
-      - run: npm run build
+      - run: test -n "$APP_PATH" && npm run build
+        env:
+          APP_PATH: ${{ secrets.APP_PATH }}
+          APP_BASE: /slu2026/${{ secrets.APP_PATH }}/
       - run: |
           mkdir site
           cp closed/index.html closed/sw.js public/favicon.svg site/
           cp closed/index.html site/404.html
-          cp -r dist site/ah0s9d8fh7089as0d9f8
+          cp -r dist "site/$APP_PATH"
+        env:
+          APP_PATH: ${{ secrets.APP_PATH }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+          retention-days: 1
 
   deploy:
     needs: build
@@ -47,3 +54,11 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+      # The build artifact holds the unlisted path and is downloadable from a public repo's run
+      # page: delete it once Pages has it.
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[].id' |
+            xargs -r -I{} gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/{}"
