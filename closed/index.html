@@ -29,11 +29,18 @@
       <p>Situs ini telah ditutup.</p>
     </main>
     <script>
-      // Remove the old app's offline cache and service worker on browsers that still have them.
+      // Remove the old app's service worker (scope /slu2026/) and its caches on browsers that still
+      // have them. The unlisted app's own worker (a deeper scope) is left alone.
       if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); });
+        var root = new URL('/slu2026/', location.href).href;
+        navigator.serviceWorker.getRegistrations().then(function (rs) {
+          rs.forEach(function (r) {
+            if (r.scope !== root) return;
+            r.unregister();
+            if (window.caches) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); });
+          });
+        });
       }
-      if (window.caches) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); });
     </script>
   </body>
 </html>

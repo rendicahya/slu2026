@@ -439,10 +439,6 @@
         Setelah sekali dibuka, situs ini tersimpan dan bisa dibuka lagi di gunung, misalnya untuk mengecek pace band.
       {/if}
     </li>
-    <li>
-      <b>Dari mana datanya?</b> Live timing publik, dibersihkan dan dijelaskan di
-      <a href={href('data', exCat)}>Tentang data</a>.
-    </li>
   </ul>
 </section>
 

@@ -12,7 +12,6 @@
   import Planner from './pages/Planner.svelte';
   import Overview from './pages/Overview.svelte';
   import Analysis from './pages/Analysis.svelte';
-  import About from './pages/About.svelte';
   import Home from './pages/Home.svelte';
 
   // Five sections; the ones holding several pages show them as sub-tabs under the header.
@@ -38,7 +37,6 @@
       pages: [
         { page: 'lomba', label: 'Ringkasan' },
         { page: 'analisis', label: 'Analisis' },
-        { page: 'data', label: 'Tentang data' },
       ],
     },
   ];
@@ -252,8 +250,6 @@
       <Overview {race} />
     {:else if route.page === 'analisis'}
       <Analysis {race} />
-    {:else}
-      <About {race} />
     {/if}
   {/if}
   {/if}

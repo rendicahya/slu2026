@@ -2,8 +2,8 @@
 
 import { CATEGORIES, type Category } from './race';
 
-export type Page = 'beranda' | 'rapor' | 'replay' | 'grup' | 'prediksi' | 'rencana' | 'lomba' | 'analisis' | 'data';
-const PAGES: Page[] = ['beranda', 'rapor', 'replay', 'grup', 'prediksi', 'rencana', 'lomba', 'analisis', 'data'];
+export type Page = 'beranda' | 'rapor' | 'replay' | 'grup' | 'prediksi' | 'rencana' | 'lomba' | 'analisis';
+const PAGES: Page[] = ['beranda', 'rapor', 'replay', 'grup', 'prediksi', 'rencana', 'lomba', 'analisis'];
 
 export interface Route {
   page: Page;

@@ -18,15 +18,25 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # The site is closed: only the closed/ page is published (no app, no data).
-      # To bring the app back, restore the npm ci / check / test / build steps and upload dist.
+      # The site root shows only the closed/ page; the app is published at an unlisted path
+      # (the base in vite.config.ts).
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
       - run: |
-          cp public/favicon.svg closed/
-          cp closed/index.html closed/404.html
+          mkdir site
+          cp closed/index.html closed/sw.js public/favicon.svg site/
+          cp closed/index.html site/404.html
+          cp -r dist site/ah0s9d8fh7089as0d9f8
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: closed
+          path: site
 
   deploy:
     needs: build

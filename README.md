@@ -35,7 +35,7 @@ npm run build    # hasil di dist/
 python -I scripts/build_data.py --fetch   # unduh halaman yang belum ada ke .cache/raw, lalu build
 ```
 
-Aturan pembersihan dan perkiraan COT dijelaskan di awal skrip dan di halaman *Tentang data*.
+Aturan pembersihan dan perkiraan COT dijelaskan di awal skrip.
 
 `public/data/routes/<KAT>.json` (garis rute, elevasi, dan letak checkpoint di jalur) dibuat oleh
 `scripts/build_routes.py` dari GPX di `routes/` (rute resmi SLU 2025; 15K: SLU 2023). Cara menyusun rute
